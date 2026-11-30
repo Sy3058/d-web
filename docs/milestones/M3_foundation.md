@@ -1,5 +1,11 @@
 # M3. 결제 + 유료 콘텐츠 잠금 + 후원 - 세부
 
+## 현재 진행 상태 (2026-12-01)
+
+2026-12-01 상태 동기화: 사용자가 가입 인증번호·로그인 복구·비밀번호 재설정 메일, 계정 수정·프로필 이미지 업로드, 테스트 결제 후 전문 자동 열람·구매 내역·영수증·일반 비공개 구매 회차 재열람의 브라우저 확인 완료를 보고했다. 이는 사용자 확인 증거이며 에이전트가 브라우저를 실행한 결과가 아니다. 결제수단별 PC·모바일 전체 조합, webhook ack 시간과 환불·장애 복구의 외부 검증 완료까지 의미하지 않는다.
+
+F의 구현·자동 검증과 위 구매 경험 확인은 완료됐다. 수단별 외부 검증 및 통합 P0 gate는 아래 체크리스트에서 별도로 관리한다. 다음 개발은 **G 환불·기본 매출**이며, A·B 이미지/완독, H 후원, I 상세 수익과 M3 전체 완료는 남아 있다.
+
 | 항목 | 내용 |
 |------|------|
 | 문서 버전 | v0.10 (2026-11-07, 그룹 E1 시스템 보상 취소 기반 완료 증거 반영) |
@@ -434,14 +440,14 @@ cancel_pending 실패 확정 ─→ paid (사용자 환불) | review_required (�
 - **F1 내부 권한 서비스 (2026-11-08)**: 중앙 `resolve_episode_access`의 `unavailable|preview|full` 판정을 구현했다. 현재 환경의 active 구매와 일반 비공개, 삭제·환불 대기·다른 사용자/환경·손상 문서 차단을 검증한다. content API 연결·첫 전문 발급 CAS는 아래 F2에서 완료했고 viewer bootstrap·최소 결제 UI는 후속 범위이며 F 전체는 미완료다. [구현·검증](../MODULES/BE/Payment/IMPLEMENTATION_EPISODE_ACCESS.md)을 따른다.
 - **F2 콘텐츠 권한·첫 전문 발급 (2026-11-08)**: optional auth content를 중앙 resolver의 동일 문서 snapshot에 연결했다. presign 뒤 첫 발급 CAS·commit으로 환불 경합을 보호하고 재열람의 active 상태를 재확인한다. 신규 통합 테스트 25건이 인증·환경·서명 실패·commit 실패·동시 첫 발급·환불 CAS 양방향 승패를 검증한다. viewer-bootstrap·프론트 세션 복구·최소 결제 UI는 후속이다. [구현·검증](../MODULES/BE/Payment/IMPLEMENTATION_EPISODE_CONTENT.md)을 따른다.
 - **F3 BE viewer-bootstrap (2026-11-08)**: 중앙 권한 정책을 공유하는 최소 메타 API와 공개 이웃 조회를 구현했다. 현재 환경의 활성 구매자는 일반 비공개 회차를 조회하고, 비구매 비공개·삭제는 메타 없이 404다. 본문·키·서명·첫 발급 기록을 만들지 않으며 200·404·422는 no-store다. 재정렬 자기 자신 네비 P2와 공개 전환 중 비공개 메타 노출 P1을 수정했다. 메타·네비·권한 입력을 단일 SELECT snapshot에서 읽고 중앙 정책으로 평가하며 재정렬·공개 전환·후발 구매 회귀를 포함한다. 신규 통합 테스트 33개, 관련 집중 118개, Backend 전체 1,032개·Ruff와 Admin 타입 생성·115개 테스트·lint/build가 통과했다. FE 진입 셸·세션 복구·Viewer 연결은 BE 머지 뒤 별도 `fe/` 브랜치에서 진행하며 F 전체는 미완료다. [구현·검증](../MODULES/BE/Payment/IMPLEMENTATION_VIEWER_BOOTSTRAP.md)을 따른다.
-- **F3 FE 뷰어 진입 (2026-11-08)**: 공개 SSR을 유지하고 메타 없는 client-only fallback에서 세션 복구→bootstrap→기존 Viewer/full 본문을 연결했다. 비구매 bootstrap 404는 content 요청 없이 종료한다. 공개 Viewer도 content 전에 세션을 복구하고 late 응답·회차 변경을 격리한다. catalog 장애의 503→404 오분류를 수정했다. Frontend lint·Astro check·162개 테스트·build 및 SSR HTTP 6개 검증 통과. 기존 refresh 401 쿠키 정리는 FE 완료 뒤 별도 BE worktree에서 구현·검증했으며 미머지 상태다. 브라우저 확인·결제 UI와 함께 F 전체는 미완료다. [구현·검증](../MODULES/FE/Viewer/IMPLEMENTATION_VIEWER_ENTRY.md)을 따른다.
-- **BE refresh 쿠키 정리·동시 회전 보존 (2026-11-10 구현·검증)**: 최종 무효·만료·재사용 401의 실제 응답에서 access·refresh·login_hint를 지운다. 정상 회전 경쟁은 전용 예외로 구분해 기존 401과 세션을 유지하고 Set-Cookie를 보내지 않는다. 신규 회귀 17개, 인증·쿠키·토큰 집중 72개·Backend 전체 1,049개·Ruff110 및 OpenAPI 동일성을 확인했다. FE와 별도 `be/fix/refresh-cookie-cleanup`의 변경이며 원격 CI·머지는 후속이다. [구현·검증](../MODULES/BE/Auth/IMPLEMENTATION_REFRESH_COOKIE_CLEANUP.md)을 따른다.
+- **F3 FE 뷰어 진입 (2026-11-08)**: 공개 SSR을 유지하고 메타 없는 client-only fallback에서 세션 복구→bootstrap→기존 Viewer/full 본문을 연결했다. 비구매 bootstrap 404는 content 요청 없이 종료한다. 공개 Viewer도 content 전에 세션을 복구하고 late 응답·회차 변경을 격리한다. catalog 장애의 503→404 오분류를 수정했다. Frontend lint·Astro check·162개 테스트·build 및 SSR HTTP 6개 검증 통과. refresh 401 쿠키 정리는 후속 PR #146으로 통합되어 현재 develop에 포함된다. 브라우저 확인·결제 UI와 함께 F 전체는 미완료다. [구현·검증](../MODULES/FE/Viewer/IMPLEMENTATION_VIEWER_ENTRY.md)을 따른다.
+- **BE refresh 쿠키 정리·동시 회전 보존 (2026-11-10 구현·검증)**: 최종 무효·만료·재사용 401의 실제 응답에서 access·refresh·login_hint를 지운다. 정상 회전 경쟁은 전용 예외로 구분해 기존 401과 세션을 유지하고 Set-Cookie를 보내지 않는다. 신규 회귀 17개, 인증·쿠키·토큰 집중 72개·Backend 전체 1,049개·Ruff110 및 OpenAPI 동일성을 확인했다. 별도 `be/fix/refresh-cookie-cleanup`에서 구현한 변경은 PR #146으로 통합되어 현재 develop에 포함된다. [구현·검증](../MODULES/BE/Auth/IMPLEMENTATION_REFRESH_COOKIE_CLEANUP.md)을 따른다.
 - 결제 전 즉시 제공 고지·동의 snapshot과 `checkout_changed` 재확인 UI, 중앙 access resolver, private-purchase viewer bootstrap, optional auth content, `useEffect` 세션 복구, 자동 첫 전문 발급 CAS, 결제 redirect·구매 내역을 구현한다.
 - **F 최소 결제 UI 구현·자동 검증 (2026-11-10)**: 공개 회차 preview 경계에서 회차·금액·수단·고지·기본 미선택 동의와 intent/PortOne SDK를 연결했다. `checkout_changed`는 정보 갱신 뒤 재동의·명시적 클릭을 요구하고, 알 수 없는 고지·금액 불일치는 SDK를 차단한다. `/payments/return`은 no-store 셸에서 서버 complete를 호출하며 `paid`와 안전한 회차 경로를 확인한 경우에만 자동 이동한다. SDK·query의 성공 문구나 원문은 권한 근거로 사용하지 않는다. Frontend lint·Astro check·202개 테스트·build 및 SSR HTTP 7개 검증 통과. 실제 외부 결제·브라우저 복귀·전문 자동 발급 확인과 구매 내역·영수증은 남아 F 전체는 미완료다. [구현·검증](../MODULES/FE/Viewer/IMPLEMENTATION_EPISODE_CHECKOUT.md)을 따른다.
 - **구매 내역 FE 후속 (2026-11-10 사용자 확인)**: 일반 비공개 회차가 공개 작품·회차 목록에서 사라지는 동작은 유지한다. 대신 `/my/purchases`에는 해당 사용자의 기존 구매를 공개 여부와 무관하게 표시하고, 활성 구매의 회차 URL을 직접 열 수 있게 한다. 공개 catalog에 없는 회차를 구매 내역에서도 누락시키지 않는다. 로컬 `abcd` 비공개 전환에서 비구매 bootstrap·content 404와 구매자 full은 확인했으며, 구매 내역 화면·링크 연결은 아직 미구현이다.
 - **F 구매 내역 BE (2026-11-11)**: `GET /my/purchases`에 현재 사용자·결제 환경의 20건 페이지, 주문 당시 제목·금액, 구매·환불 상태, 안전한 HTTPS 영수증과 중앙 열람 정책 기반 direct viewer 경로를 구현했다. 일반 비공개·환불·삭제 이력을 보존하고 inactive·삭제·손상 문서는 링크를 차단한다. 조회는 전문 발급·서명·첫 열람 기록을 만들지 않는다. [계약·검증](../MODULES/BE/Payment/IMPLEMENTATION_PURCHASE_HISTORY.md)을 따른다. BE main 머지 뒤 최신 main의 별도 FE 브랜치에서 목록·영수증·네비게이션을 연결하며 F 전체와 실제 브라우저 검증은 미완료다.
 - **F 영수증 리뷰 보완 (2026-11-12)**: 공통 결제 sync의 영수증 저장 누락을 수정했다. 신규 정상 승인에서 안전한 HTTPS URL을 원자 저장하고, 기존 paid 주문도 snapshot·결제 시각·기록된 transaction ID가 일치한 PAID 재조회로 보완한다. 누락·unsafe·불일치·장애 응답은 기존 영수증을 지우지 않는다. 결제 sync부터 구매 내역 ASGI 응답까지 회귀로 검증하며, 실제 기존 거래의 외부 일괄 조회는 수행하지 않는다. [계약·검증](../MODULES/BE/Payment/IMPLEMENTATION_PURCHASE_HISTORY.md)을 따른다.
-- **F 구매 내역 FE (2026-11-13)**: BE PR #153 main 머지 후 별도 FE 브랜치에서 `/my/purchases`와 일반 메뉴·뷰어의 닉네임 드롭다운을 연결했다. 개인 정보 없는 no-store SSR 셸과 인증된 클라이언트 목록 요청, 기존 refresh·최종 401/장애 구분, 20건 페이지에서 작품명·주문 당시 회차명·공개 썸네일 카드를 표시하고 주문명은 숨긴다. 카드에는 금액·회색 결제 일시·HTTPS 영수증 진입을 표시하고 구매/환불·열람 상세는 숨긴다. 카드는 활성 구매의 비공개 direct viewer로 연결한다. 뷰어 상단 로그인·마이페이지 이동도 연결했으며 BE 구매 카드 메타데이터 2필드·Admin 생성 타입도 보완했고 Backend1,152개·Ruff, Admin119개·lint/build, FE lint·Astro check·267개 테스트·build와 SSR/DOM 12개(부모 포함) 검증을 통과했다. [구현·검증](../MODULES/FE/Payment/IMPLEMENTATION_PURCHASE_HISTORY.md)을 따른다. 이번 FE 전달 단위의 구현·자동 검증을 완료했다. 실제 브라우저·외부 테스트 결제·영수증 확인이 남아 F 전체 완료는 아니다.
+- **F 구매 내역 FE (2026-11-13)**: BE PR #153 main 머지 후 별도 FE 브랜치에서 `/my/purchases`와 일반 메뉴·뷰어의 닉네임 드롭다운을 연결했다. 개인 정보 없는 no-store SSR 셸과 인증된 클라이언트 목록 요청, 기존 refresh·최종 401/장애 구분, 20건 페이지에서 작품명·주문 당시 회차명·공개 썸네일 카드를 표시하고 주문명은 숨긴다. 카드에는 금액·회색 결제 일시·HTTPS 영수증 진입을 표시하고 구매/환불·열람 상세는 숨긴다. 카드는 활성 구매의 비공개 direct viewer로 연결한다. 뷰어 상단 로그인·마이페이지 이동도 연결했으며 BE 구매 카드 메타데이터 2필드·Admin 생성 타입도 보완했고 Backend1,152개·Ruff, Admin119개·lint/build, FE lint·Astro check·267개 테스트·build와 SSR/DOM 12개(부모 포함) 검증을 통과했다. [구현·검증](../MODULES/FE/Payment/IMPLEMENTATION_PURCHASE_HISTORY.md)을 따른다. 이번 FE 전달 단위의 구현·자동 검증을 완료했다. 2026-12-01 사용자 보고로 테스트 결제·전문 자동 열람·구매 내역·영수증·비공개 구매 재열람 확인을 완료했다. 수단별 PC·모바일 전체 조합과 통합 P0 gate는 별도다.
 - 완료 증거: 미동의 intent 422, 표시 금액 stale 시 결제창 0, `checkout_changed` 현재 정보 표시 뒤 명시적 재확인·동의 전 SDK 호출 0, 미구매 paid key presign 0, 환불 winner일 때 full 문서·URL 응답 0, 구매 복귀 뒤 추가 클릭 없는 자동 전문 발급, access 만료 + refresh 유효면 full·쿠키 clear 0, stale hint + refresh 만료면 세 쿠키 clear·preview·full 0, 일반 비공개 뒤 구매 내역 direct link full·비구매 HTML/API 메타 0, 개인 SSR no-store.
 
 **구매 배지 선행 보완 (2026-11-10)**: 사용자 확인에서 구매자도 잠금으로 보이는 문제를 발견해 P1의 개인 구매 표시를 앞당겼다. 기존 no-store progress의 `purchased_episode_ids`와 WorkExperience가 공개 SSR 목록·개인 구매 배지·기존 진행도·CTA를 연결한다. 중앙 access 정책을 공유하며 읽기 이력이 없어도 활성 구매는 `구매완료`로 표시하고 잠금·가격을 숨긴다. 완독·진행률·CTA 의미 변경은 후속이며, 공개 placeholder 필드 제거는 [Q3](#m3-quality-followups)으로 분리해 선행한다. [구현·검증](../MODULES/FE/Catalog/IMPLEMENTATION_PURCHASE_BADGES.md).
@@ -471,7 +477,7 @@ cancel_pending 실패 확정 ─→ paid (사용자 환불) | review_required (�
 
 ### 구매 내역·계정 후속 합의 (2026-11-13, 구현 보류)
 
-현재 `fe/feat/m3-purchase-history`에서는 구매 카드·뷰어 이동·개발 캐시 오류와, 추가 사용자 요청인 공통 닉네임 드롭다운·메뉴 호버 통일까지 마무리한다. 아래 미완료 항목은 후속 작업으로 유지한다.
+구매 카드·뷰어 이동·개발 캐시 오류·공통 닉네임 드롭다운은 PR #154, 계정 편집은 PR #157·#159로 통합됐으며 현재 `develop`에 포함된다. 아래 상태는 2026-12-01 사용자 확인을 반영한다.
 
 - [ ] 내 서재와 결제 내역을 별도 화면으로 분리한다. 현재 구매 카드에는 금액·결제 일시·영수증 진입만 표시하며 상태·열람 기록은 숨긴다. 후속 화면 분리 때 결제 정보 배치를 다시 정한다.
 - [ ] 구매 목록의 `⋯` 메뉴에 소장본 보기·숨기기를 제공하고 숨긴 목록에서 복원한다. 표시 상태는 결제 상태·소장 권한과 분리하며 숨기기가 환불이나 재구매 허용으로 이어지지 않게 한다. 영구 소장권 포기는 이번 합의의 기본 기능으로 넣지 않는다.
@@ -479,7 +485,7 @@ cancel_pending 실패 확정 ─→ paid (사용자 환불) | review_required (�
 - [x] 닉네임 드롭다운: 일반 메뉴·뷰어에서 마이페이지·구매내역·설정·로그아웃을 공통 메뉴로 제공한다. 메뉴 호버를 회색 배경으로 통일하고 중복 이동을 제거한다. 설정은 기존 알림 준비 안내를 별도 경로로 옮긴 상태이며 계정 편집은 아래 후속 작업이다.
 - [x] U1 독자 공통 UI: 페이지네이션·ghost 버튼·동작형 이동을 회색 hover·focus·disabled 기준으로 통일한다. [구현·검증](../MODULES/FE/UI/IMPLEMENTATION_UI_CONSISTENCY.md).
 - [x] U2 관리자 UI: 보존한 로그아웃 빨간 글씨를 포함해 주요 탐색·버튼·메뉴의 상태·최소 크기를 통일하고 Base UI 키보드 메뉴와 회차 표 배치를 보완했다. [구현·검증](../MODULES/ADMIN/UI/IMPLEMENTATION_UI_CONSISTENCY.md), Admin lint·123 tests·build 통과.
-- [ ] 계정 설정: 비밀번호 수정·프로필 이미지·닉네임 변경을 구현한다. U3 BE의 본인 편집 API·세션/이미지 경계와 회귀를 구현했으며 [검증 기록](../MODULES/BE/Auth/IMPLEMENTATION_ACCOUNT_SETTINGS.md)을 정리한다. FE는 계정 요약·프로필 수정·비밀번호 변경 페이지로 분리했고 메뉴 명칭을 계정으로 통일했다. 프로필은 선택/제거 초안을 보관한 뒤 통합 PUT 한 번으로 저장하며 미저장 이탈은 폐기한다. 비밀번호는 별도 변경 후 현재 기기의 새 세션을 유지하고 이전 refresh와 신뢰 기기는 정리한다. 프로필 이미지 위치·확대·자르기와 공통 저장 성공 알림을 추가했고 FE lint/check·376 tests·build·SSR16을 검증했다. 2026-11-20 비밀번호 변경 후 현재 기기 세션 유지와 owner의 일반 변경 차단을 보완했고 Backend1248 tests·Ruff를 통과했다. 2026-11-19 계정 SSR의 access 만료는 브라우저 복구로 연결하고 메뉴의 실제 인증 대조 및 공유 갱신·세션 변경 순서를 보완했다(Admin139 tests·lint/build 포함). BE 통합 저장 099e0d2는 Backend1243·Ruff 및 Admin123·lint/build를 통과했다. [FE 구현·검증](../MODULES/FE/Account/IMPLEMENTATION_ACCOUNT_SETTINGS.md). 자동 검증까지 완료했으며 실제 브라우저/R2 업로드 확인은 남아 있다. 이후 댓글은 같은 계정의 공개 닉네임·프로필 이미지를 사용하며 이메일·비밀번호 등 비공개 계정 정보는 공개 프로필에 넣지 않는다.
+- [x] 계정 설정: 비밀번호 수정·프로필 이미지·닉네임 변경을 구현한다. U3 BE의 본인 편집 API·세션/이미지 경계와 회귀를 구현했으며 [검증 기록](../MODULES/BE/Auth/IMPLEMENTATION_ACCOUNT_SETTINGS.md)을 정리한다. FE는 계정 요약·프로필 수정·비밀번호 변경 페이지로 분리했고 메뉴 명칭을 계정으로 통일했다. 프로필은 선택/제거 초안을 보관한 뒤 통합 PUT 한 번으로 저장하며 미저장 이탈은 폐기한다. 비밀번호는 별도 변경 후 현재 기기의 새 세션을 유지하고 이전 refresh와 신뢰 기기는 정리한다. 프로필 이미지 위치·확대·자르기와 공통 저장 성공 알림을 추가했고 FE lint/check·376 tests·build·SSR16을 검증했다. 2026-11-20 비밀번호 변경 후 현재 기기 세션 유지와 owner의 일반 변경 차단을 보완했고 Backend1248 tests·Ruff를 통과했다. 2026-11-19 계정 SSR의 access 만료는 브라우저 복구로 연결하고 메뉴의 실제 인증 대조 및 공유 갱신·세션 변경 순서를 보완했다(Admin139 tests·lint/build 포함). BE 통합 저장 099e0d2는 Backend1243·Ruff 및 Admin123·lint/build를 통과했다. [FE 구현·검증](../MODULES/FE/Account/IMPLEMENTATION_ACCOUNT_SETTINGS.md). 자동 검증과 2026-12-01 사용자 보고에 따른 실제 브라우저·프로필 이미지 업로드 확인을 완료했다. 이후 댓글은 같은 계정의 공개 닉네임·프로필 이미지를 사용하며 이메일·비밀번호 등 비공개 계정 정보는 공개 프로필에 넣지 않는다.
 
 ### 남은 구매 내역·환불 구현 전: 오류와 상태 계약
 
@@ -561,6 +567,8 @@ pnpm --filter admin lint && pnpm --filter admin test && pnpm --filter admin buil
 상태 전이 테스트는 외부 adapter 응답 순서를 고정해 `stale READY after paid`, browser·webhook 없이 `PAID after expired`, expired `not found|FAILED` 뒤 재예약, `stale PAID after cancelled`, `CANCELLED after paid`, `PAID와 CANCELLED 조회 동시 완료`, 알 수 없는 새 enum을 각각 검증한다. 환불은 현재 cancellation `REQUESTED → 재시작 → GET FAILED + payment PAID`, cancellation 목록 absent·empty·UNKNOWN·미매칭, stale 과거 `FAILED`, 이전 시도 늦은 응답, processing timeout의 168시간 뒤 복구, 확정 실패 뒤 attempt 2의 새 key, token이 남은 crash 복구 격리를 포함한다. 기대값은 단조 상태, 허용된 늦은 승인, 권한·보상 수렴 또는 근거 있는 격리 중 하나이며 stale 응답으로 상태가 되돌아가거나 active 상태·다른 token·다른 attempt에서 오래된 worker가 취소를 보내는 경우는 0건이어야 한다.
 
 ### 사용자 브라우저 확인
+
+2026-12-01 위 현재 진행 상태의 구매 흐름은 사용자 확인 완료다. 아래 목록은 환불·후원 등 향후 구현과 수단별 상세 검증까지 포함한 전체 기준이며, 전 항목 완료를 뜻하지 않는다.
 
 - 공개 HTTPS PC 카드 결제창 완료와 모바일 redirect 복귀
 - 카카오페이 `TC0ONETIME`·토스페이 `tosstest` 직연동 테스트 channel의 PC 결제창 완료와 모바일 redirect 복귀. 작가 계약 실 MID 스모크만 M7에서 확인

@@ -1,8 +1,10 @@
 # Continuous Deployment 구현 및 검증
 
+2026-12-01 확인 근거: 최신 develop `ba72d7b`의 [CI 실행](https://github.com/Sy3058/d-web/actions/runs/46172547857)에서 `publish / build`와 `deploy / deploy`를 포함한 모든 job이 성공했다. 실제 Repository Variables는 staging `true`, production `false`다. 사용자가 가입·로그인 복구·비밀번호 재설정 메일·계정 수정·프로필 이미지 업로드·테스트 구매와 전문 자동 열람·구매 내역·영수증·비공개 구매 재열람 확인 완료를 보고했다.
+
 ## 범위와 상태
 
-현재 브랜치의 CD 변경은 `develop`을 staging, `release`를 production으로 매핑하는 GitHub Actions reusable workflow와 서버 실행 스크립트를 준비한다. 실제 VPS, Cloudflare Tunnel, SSH forced command, GitHub Environment와 opt-in flag는 아직 외부 활성화하지 않았다. 이 문서는 구현 계약과 수동 활성화 조건을 기록하며 서버 secret을 포함하지 않는다.
+현재 브랜치의 CD 변경은 `develop`을 staging, `release`를 production으로 매핑하는 GitHub Actions reusable workflow와 서버 실행 스크립트를 사용한다. 2026-12-01 GitHub 조회에서 staging publish와 원격 배포 실행은 확인했으며 production flag는 `false`이고 production 배포·초기화·활성화는 미확인이다. 이 문서는 구현 계약과 수동 활성화 조건을 기록하며 서버 secret을 포함하지 않는다.
 
 ## 구성
 
@@ -102,13 +104,13 @@ Repository Variables에는 두 flag 외에 공개 빌드 주소 `STAGING_API_HOS
 
 Docker smoke에서는 로컬 이미지의 원격 pull만 막는 임시 `pull_policy: never` override를 사용했다. 실제 배포는 GHCR pull 후 digest lock으로 기동한다. 실제 Cloudflare Access 인증, GHCR 원격 publish/pull과 VPS 적용은 이 로컬 검증에 포함하지 않는다.
 
-## 남은 수동 활성화 TODO
+## production 활성화와 잔여 확인
 
-- staging/production 각각의 Cloudflare Tunnel SSH hostname, Self-hosted Access application, 별도 service token 생성
-- 배포 사용자와 환경별 forced-command public key 설치. wrapper는 만들지 않음
-- `repository.url`, staging/production env 파일과 backend secret 파일을 Git 밖에 생성
-- 기존 staging Caddy/PostgreSQL volume과 network를 실제 서버에서 확인
-- GitHub Environment variables/secrets 등록, staging flag 단독 활성화
-- production 신규 DB의 owner/content/R2 초기화, staging browser smoke와 backup/restore rehearsal 후 production 활성화 승인
+- staging은 원격 배포 성공으로 연결 동작을 확인했다. production Cloudflare Tunnel SSH hostname, Access application과 별도 service token 설정·검증은 별도
+- production 전용 배포 키·forced-command 설정 확인. staging 설정의 개별 보안 감사 완료까지 뜻하지 않음
+- production env·backend secret·repository 설정을 Git 밖에서 준비·확인
+- 서버 volume·network 개별 점검과 백업 복구 리허설 증거 확보. 기존 volume은 보존
+- production GitHub Environment variables/secrets와 production flag 활성화는 별도 승인·검증 대상
+- production 신규 DB의 owner/content/R2 초기화, production browser smoke와 backup/restore rehearsal 후 production 활성화 승인
 
-구현은 실제 외부 서비스가 활성화되었다는 증거를 만들지 않는다. 공개 HTTPS, 브라우저 로그인, 결제, 외부 포트 차단, 백업 복구는 사용자가 별도 확인해야 한다.
+구현 문서만으로 production 외부 서비스가 활성화되었다고 판단하지 않는다. 2026-12-01 staging Actions 실행은 publish와 원격 deploy 성공을 기록했지만, 사용자 브라우저 확인 범위는 위에 기록했다. 외부 포트 차단, 백업 복구 리허설과 production 활성화는 별도 확인 대상이다.

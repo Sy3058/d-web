@@ -1,5 +1,11 @@
 # 마일스톤 로드맵
 
+## 현재 상태 (2026-12-01)
+
+- `develop` 스테이징 자동 배포 활성화와 최신 `ba72d7b`의 CI·이미지 발행·서버 배포 성공을 [GitHub 실행 기록](https://github.com/Sy3058/d-web/actions/runs/46172547857)으로 확인했다. `release` 운영 자동 배포는 비활성화 상태다.
+- 가입 인증번호·로그인 복구·비밀번호 재설정 메일, 계정 수정·프로필 이미지 업로드, 테스트 결제 후 전문 자동 열람·구매 내역·영수증·비공개 구매 재열람은 사용자 브라우저 확인 완료다.
+- 다음 개발은 **M3 G 환불·기본 매출**이다. 수단별 PC·모바일 전체 조합·webhook 실측, 환불·매출, 완독·후원·상세 수익과 운영 활성화는 별도 잔여 항목이다. 상세 완료 범위는 [M3 현재 상태](M3_foundation.md#현재-진행-상태-2026-12-01)를 따른다.
+
 | 항목 | 내용 |
 |------|------|
 | 문서 버전 | v1.7 (2026-08-30, M3 완료 판정과 간편결제 테스트 channel 동기화) · v1.6 (2026-08-30) |
@@ -56,9 +62,9 @@ M4 (커뮤니티 - 후원 제외)
 - IPv6는 선택 사항이며 제공·라우팅을 검증하기 전에는 AAAA를 등록하지 않는다.
 - [ ] VPS 초기화 + SSH 키 + 방화벽 (비root 키 로그인·root/비밀번호 SSH 차단과 UFW 정책은 2026-11-23 사용자 보고로 확인. 외부 포트 스캔·root 로그인 거부 직접 테스트는 미검증)
 - [x] Docker Compose 구성 (FastAPI + PostgreSQL + Caddy) (C1, 로컬 검증 완료)
-- [ ] Caddy 리버스 프록시 + 자동 HTTPS 동작 확인 (로컬 라우팅은 C2 완료, 공개 배포·HTTPS는 미검증)
-- 공개 배포 전 Astro 이미지 경로 보안 수정: PR #163으로 `astro@7.4.7` 코드·잠금과 회귀 검증이 develop에 반영됐다. release 반영·실제 배포는 별도다. [구현·검증 문서](../MODULES/INFRA/Security/IMPLEMENTATION_DEPENDENCY_SECURITY_UPDATES.md)
-- 2026-11-28 js-yaml 보안 수정: workspace의 취약한 4.x 간접 의존성을 `4.3.2`로 통일한다. 커밋·develop 반영과 배포는 별도다. [변경·검증](../MODULES/INFRA/Security/IMPLEMENTATION_DEPENDENCY_SECURITY_UPDATES.md#2026-11-28-js-yaml-업데이트)
+- [x] Caddy 리버스 프록시 + 스테이징 HTTPS 동작 확인 (2026-12-01 사용자 브라우저 확인과 최신 develop 원격 배포 성공 기록 반영. 운영 환경은 별도)
+- 공개 배포 전 Astro 이미지 경로 보안 수정: PR #163으로 `astro@7.4.7` 코드·잠금과 회귀 검증이 develop에 반영됐다. 최신 develop의 스테이징 이미지 발행·배포 성공을 확인했다(2026-12-01 조회). release 운영 반영은 별도다. [구현·검증 문서](../MODULES/INFRA/Security/IMPLEMENTATION_DEPENDENCY_SECURITY_UPDATES.md)
+- 2026-11-28 js-yaml 보안 수정: workspace의 취약한 4.x 간접 의존성을 `4.3.2`로 통일한다. PR #171로 develop 반영과 스테이징 재빌드·배포를 완료했다. release 운영 반영은 별도다. [변경·검증](../MODULES/INFRA/Security/IMPLEMENTATION_DEPENDENCY_SECURITY_UPDATES.md#2026-11-28-js-yaml-업데이트)
 - [ ] Cloudflare R2 버킷 생성 + 액세스 키 + 커스텀 도메인 연결 (버킷 `dweb`+Object R/W 키 완료 2026-07-10, 실버킷 스모크 검증. **커스텀 도메인만 미연결** - 서빙 시점(M2~M3)까지 미룰 수 있음)
   - ⚠️ **커스텀 도메인은 `dweb`에 붙이지 말 것** (2026-07-15 결정). R2의 공개 설정은 버킷 단위라 `dweb`을 공개하면 같은 버킷의 미공개·유료 원고까지 서명 없이 받아진다. 표지 서빙은 **표지 전용 공개 버킷**을 새로 만들어 거기에 도메인을 붙인다 (DECISIONS "표지 서빙"). 원고는 비공개 유지 + presigned URL(M3).
 - [ ] PostgreSQL **일 1회 풀 덤프 → R2 30일 보관** 스크립트 + cron 등록 (Q18)
@@ -86,7 +92,8 @@ M4 (커뮤니티 - 후원 제외)
 ### CI/CD
 - [x] GitHub Actions: backend, frontend, admin lint/test/build job 구현 + PR #123 세 job 실통과 확인
 - [ ] GitHub 기본 브랜치 develop·배포 브랜치 release 전환 (2026-11-23 기본 develop·원격 두 브랜치 존재와 PR #163의 develop squash merge 확인. release 일반 merge·보호 규칙 세부는 미검증)
-- [ ] develop CI 성공 시 staging, release CI 성공 시 production 자동 배포 (환경별 opt-in flag 기본 off, VPS·Tunnel·secret 외부 활성화 미완료). [CD 운영 가이드](../guides/GUIDE_CONTINUOUS_DEPLOYMENT.md) · [구현 문서](../MODULES/INFRA/DockerCompose/IMPLEMENTATION_CONTINUOUS_DEPLOYMENT.md)
+- [x] develop CI 성공 시 staging 자동 배포 (2026-12-01 조회: `STAGING_DEPLOY_ENABLED=true`, 최신 `ba72d7b`의 이미지 발행·원격 배포 성공). [CD 운영 가이드](../guides/GUIDE_CONTINUOUS_DEPLOYMENT.md) · [구현 문서](../MODULES/INFRA/DockerCompose/IMPLEMENTATION_CONTINUOUS_DEPLOYMENT.md)
+- [ ] release CI 성공 시 production 자동 배포 활성화 (`PRODUCTION_DEPLOY_ENABLED=false`, 2026-12-01 조회. 운영 초기화·배포 확인 별도)
 - [ ] PR 템플릿/이슈 템플릿 동작 확인
 
 ---
@@ -125,7 +132,7 @@ M4 (커뮤니티 - 후원 제외)
 
 ### M1에서 의도적으로 제외 (후속 마일스톤에서 진행)
 - 카카오 OAuth → 사업자 등록 후(M7 출시 준비 시기, Q20)
-- 비밀번호 재설정 (AUTH-05, P1): 2026-11-26 사용자 요청으로 구현. [이메일 복구 구현과 검증](../MODULES/BE/Auth/IMPLEMENTATION_PASSWORD_RESET.md), 실제 메일 수신·브라우저 확인 별도.
+- 비밀번호 재설정 (AUTH-05, P1): 2026-11-26 사용자 요청으로 구현. [이메일 복구 구현과 검증](../MODULES/BE/Auth/IMPLEMENTATION_PASSWORD_RESET.md), 2026-12-01 사용자 보고로 실제 메일 수신·브라우저 확인 완료.
 - 회원 탈퇴 (AUTH-07, P1) → P1 사이클
 - 알림 설정 UI → M6
 
@@ -216,22 +223,22 @@ M4 (커뮤니티 - 후원 제외)
 - [x] F1 내부 중앙 회차 권한 resolver: 현재 환경 active 구매·일반 비공개 열람, 삭제·잠긴 구매·다른 사용자/환경 차단 ([구현·검증](../MODULES/BE/Payment/IMPLEMENTATION_EPISODE_ACCESS.md), 2026-11-08). content API·첫 전문 발급 CAS는 아래 F2에서 연결했고 viewer·결제 UI는 후속이다.
 - [x] F2 콘텐츠 API 권한·첫 전문 발급 CAS: optional auth·동일 문서 snapshot·presign 뒤 발급 commit·환불 경합 409·재열람 active 재확인 ([구현·검증](../MODULES/BE/Payment/IMPLEMENTATION_EPISODE_CONTENT.md), 2026-11-08). viewer-bootstrap·프론트 세션 복구·결제 UI와 실제 환불 서비스는 후속이다.
 - [x] F3 BE viewer-bootstrap API: 중앙 권한 정책·일반 비공개 구매 메타·공개 이웃·메타 없는 404·no-store·서명/첫 발급 부작용 없음 ([구현·검증](../MODULES/BE/Payment/IMPLEMENTATION_VIEWER_BOOTSTRAP.md), 2026-11-08). 재정렬 자기 자신 네비 P2와 공개 전환 비공개 메타 P1을 메타·네비·권한 입력의 단일 SELECT snapshot으로 수정했다. 경합 회귀 포함 신규 33개·관련 집중 118개·Backend 전체 1,032개와 Admin 115개 테스트·관련 gate 통과. FE 진입·세션 복구·Viewer 연결은 BE 머지 뒤 별도 진행하며 F 전체는 미완료다.
-- [x] F3 FE 구매자 뷰어 진입: 공개 SSR 유지·메타 없는 fallback·effect 세션 복구·bootstrap·full Viewer 연결, 비구매 404와 content 요청 0, 장애 503·late 응답 격리 ([구현·검증](../MODULES/FE/Viewer/IMPLEMENTATION_VIEWER_ENTRY.md), 2026-11-08). Frontend 전체 gate 162개·SSR HTTP 6개 통과. 브라우저 확인과 별도 BE 보완의 머지는 후속이다.
-- [x] F 최소 결제 UI 구현·자동 검증(2026-11-10): preview 경계의 회차·가격·수단·고지와 미선택 동의, intent·SDK 연결, `checkout_changed` 재동의, 복귀 complete의 서버 `paid` 확인 뒤 회차 자동 이동. Frontend 전체 gate 202개·SSR HTTP 7개 통과. 실제 테스트 결제·PC/모바일 브라우저 확인, 구매 내역·영수증은 후속이며 F 전체는 미완료다. [구현·검증](../MODULES/FE/Viewer/IMPLEMENTATION_EPISODE_CHECKOUT.md).
-- [x] BE refresh 쿠키 정리·동시 회전 세션 보존 구현·로컬 검증: 무효·만료·재사용 401의 실제 삭제 헤더, 정상 경쟁의 쿠키 없는 401, 정상 회전·DB 장애의 세션 보존. 신규 17개·집중 72개·Backend 전체 1,049개·Ruff110·OpenAPI 동일. 별도 BE 브랜치의 원격 CI·머지는 후속이다. ([구현·검증](../MODULES/BE/Auth/IMPLEMENTATION_REFRESH_COOKIE_CLEANUP.md), 2026-11-10)
+- [x] F3 FE 구매자 뷰어 진입: 공개 SSR 유지·메타 없는 fallback·effect 세션 복구·bootstrap·full Viewer 연결, 비구매 404와 content 요청 0, 장애 503·late 응답 격리 ([구현·검증](../MODULES/FE/Viewer/IMPLEMENTATION_VIEWER_ENTRY.md), 2026-11-08). Frontend 전체 gate 162개·SSR HTTP 6개 통과. 후속 BE 보완은 PR #146으로 통합됐고 구매 재열람·로그인 복구는 2026-12-01 사용자 확인 완료다.
+- [x] F 최소 결제 UI 구현·자동 검증(2026-11-10): preview 경계의 회차·가격·수단·고지와 미선택 동의, intent·SDK 연결, `checkout_changed` 재동의, 복귀 complete의 서버 `paid` 확인 뒤 회차 자동 이동. Frontend 전체 gate 202개·SSR HTTP 7개 통과. 테스트 결제·전문 자동 열람·구매 내역·영수증은 2026-12-01 사용자 확인 완료다. 수단별 PC·모바일 전체 조합과 통합 P0 gate는 별도다. [구현·검증](../MODULES/FE/Viewer/IMPLEMENTATION_EPISODE_CHECKOUT.md).
+- [x] BE refresh 쿠키 정리·동시 회전 세션 보존 구현·로컬 검증: 무효·만료·재사용 401의 실제 삭제 헤더, 정상 경쟁의 쿠키 없는 401, 정상 회전·DB 장애의 세션 보존. 신규 17개·집중 72개·Backend 전체 1,049개·Ruff110·OpenAPI 동일. PR #146으로 통합되어 현재 develop에 포함된다. ([구현·검증](../MODULES/BE/Auth/IMPLEMENTATION_REFRESH_COOKIE_CLEANUP.md), 2026-11-10)
 - [x] intent 금액·주문 expected_amount 일치와 호환 재사용, 변경 시 `checkout_changed` 재확인 흐름 *(2026-10-26, [IMPLEMENTATION_PAYMENT_INTENTS.md](../MODULES/BE/Payment/IMPLEMENTATION_PAYMENT_INTENTS.md))*
 - [ ] 결제·비공개·soft delete race 단일 승자, 일반 비공개 뒤 기존 구매 full 유지, 먼저 비공개된 주문의 늦은 `PAID` 전액 보상
 - [ ] 결제 전 즉시 제공 고지·동의 snapshot, 미구매 paywall 절단, `useEffect` login_hint 판별·access 자동 refresh, 활성 구매 full 자동 반환, 첫 전문 발급·환불 승인 race 단일 승자
 - [ ] 구매 내역·영수증, 잠정 168시간 전문 미발급 환불, owner 승인·거부·취소·결과 메일 복구
-- [x] 구매 내역 FE 구현·자동 검증: 비공개 구매 이력을 유지하는 `/my/purchases`, 페이지·영수증·활성 구매 회차 링크를 연결한다. 작품·회차·공개 썸네일 카드에 금액과 회색 결제 일시를 표시하고 상태·열람 상세는 숨긴다. 일반 메뉴·뷰어의 닉네임 드롭다운과 회색 hover를 통일하고 초기 로그인 표시를 보완했다. Backend1,152개·Admin119개 및 FE lint·Astro check·267 tests·build·SSR/DOM 12개(부모 포함) 통과. *(2026-11-13, [구현·검증](../MODULES/FE/Payment/IMPLEMENTATION_PURCHASE_HISTORY.md)). 실제 사용자 브라우저·외부 결제 확인은 별도다.*
-- [x] F 구매 내역 BE API: 현재 사용자·환경의 20건 페이지, 주문 snapshot·구매/환불 상태·HTTPS 영수증·중앙 정책 기반 direct viewer 경로, 비공개·환불·삭제 이력 보존과 발급 부작용 없음 *(2026-11-11, 2026-11-12 리뷰에서 결제 sync 영수증 저장·기존 paid 재조회 복구 보완. 신규 21개 포함 Backend 전체 1,147개·Ruff 통과. [계약·검증](../MODULES/BE/Payment/IMPLEMENTATION_PURCHASE_HISTORY.md)). BE PR #153 main 머지 후 FE 목록·영수증은 위 별도 작업으로 연결했다. 실제 외부 결제·브라우저 확인이 남아 F 전체는 미완료다.*
+- [x] 구매 내역 FE 구현·자동 검증: 비공개 구매 이력을 유지하는 `/my/purchases`, 페이지·영수증·활성 구매 회차 링크를 연결한다. 작품·회차·공개 썸네일 카드에 금액과 회색 결제 일시를 표시하고 상태·열람 상세는 숨긴다. 일반 메뉴·뷰어의 닉네임 드롭다운과 회색 hover를 통일하고 초기 로그인 표시를 보완했다. Backend1,152개·Admin119개 및 FE lint·Astro check·267 tests·build·SSR/DOM 12개(부모 포함) 통과. *(2026-11-13, [구현·검증](../MODULES/FE/Payment/IMPLEMENTATION_PURCHASE_HISTORY.md)). 2026-12-01 사용자 보고로 테스트 결제·전문 자동 열람·구매 내역·영수증·비공개 구매 재열람 확인 완료.*
+- [x] F 구매 내역 BE API: 현재 사용자·환경의 20건 페이지, 주문 snapshot·구매/환불 상태·HTTPS 영수증·중앙 정책 기반 direct viewer 경로, 비공개·환불·삭제 이력 보존과 발급 부작용 없음 *(2026-11-11, 2026-11-12 리뷰에서 결제 sync 영수증 저장·기존 paid 재조회 복구 보완. 신규 21개 포함 Backend 전체 1,147개·Ruff 통과. [계약·검증](../MODULES/BE/Payment/IMPLEMENTATION_PURCHASE_HISTORY.md)). BE PR #153 main 머지 후 FE 목록·영수증은 위 별도 작업으로 연결했다. 위 구매 흐름의 사용자 확인은 2026-12-01 완료했으며 수단별 상세 외부 검증과 통합 P0 gate는 별도다.*
 - [ ] 환불 확정 실패 복원·재선점 race, `cancel_attempt_no`·시도별 새 key·발송 token CAS와 자격 상실 거부 계약
 - [ ] 구매 gross/refund/net과 결제 상태 재확인이 필요한 화면, test 결제 기본 제외
 - [ ] 개발자 test Store에서 작가 live Store로 DB 이관 없이 배포 설정 교체
 
 ### M3 P1 확장
 
-2026-11-10 구매 배지는 선행 보완했다. no-store progress의 `purchased_episode_ids`와 WorkExperience 단일 island로 활성 구매 회차의 잠금·가격을 `구매완료`로 교체한다. 공개 SSR 공유 캐시는 유지하며 완독·CTA 의미 변경과 구매 내역은 후속이다. [구현·검증](../MODULES/FE/Catalog/IMPLEMENTATION_PURCHASE_BADGES.md).
+2026-11-10 구매 배지는 선행 보완했다. no-store progress의 `purchased_episode_ids`와 WorkExperience 단일 island로 활성 구매 회차의 잠금·가격을 `구매완료`로 교체한다. 공개 SSR 공유 캐시는 유지하며 구매 내역은 PR #154로 연결했고 2026-12-01 사용자 확인 완료다. 완독·CTA 의미 변경은 후속이다. [구현·검증](../MODULES/FE/Catalog/IMPLEMENTATION_PURCHASE_BADGES.md).
 
 - [ ] 이미지 width·height·byte_size 저장·백필과 뷰어 공간 예약
 - [ ] 로그인·게스트 완독, 작품 진행률·구매 배지·CTA 의미 통일
