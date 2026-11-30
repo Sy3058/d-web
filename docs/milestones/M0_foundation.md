@@ -29,10 +29,10 @@
 > 웹 콘솔 클릭 작업. 키는 안전한 곳(1Password 등)에 보관 후 `.env`에 적용.
 
 - [x] **A1. 도메인 등록** - Cloudflare에서 서비스 도메인 구매·Active 상태 사용자 확인(2026-11-21, 실제 값은 로컬 기록). 서비스 DNS 연결은 D2에서 후속.
-- [x] **A2. VPS 구매** - OVHcloud `VPS-1 2027` 싱가포르 구매 완료와 공인 IPv4 사용자 확인(2026-11-22). 2 vCore·4GB·40GB NVMe·Ubuntu 26.04, 구매 직전 견적은 무약정 월 USD 5.35 세전. 실제 청구액·제공 상태·SSH·방화벽은 별도 미검증. 상세 조건은 [인프라 결정](../DECISIONS.md#vps-ovhcloud-싱가포르-2026-11-22-변경) 참조.
+- [x] **A2. VPS 구매** - OVHcloud `VPS-1 2027` 싱가포르 구매 완료와 공인 IPv4 사용자 확인(2026-11-22). 2 vCore·4GB·40GB NVMe·Ubuntu 26.04, 구매 직전 견적은 무약정 월 USD 5.35 세전. 실제 청구액·계약 조건은 별도 미검증. SSH·방화벽·배포 확인 상태는 그룹 D를 따른다. 상세 조건은 [인프라 결정](../DECISIONS.md#vps-ovhcloud-싱가포르-2026-11-22-변경) 참조.
 - [ ] **A3. Cloudflare R2** - 원고 비공개 버킷 `dweb`과 access key는 준비 완료(상위 로드맵 기준). 표지 전용 공개 버킷·커스텀 도메인과 DB 백업용 버킷·복구 검증은 후속. 원고 버킷에 공개 도메인을 연결하지 않는다.
 - [ ] **A4. Resend (SMTP)** - 발신 도메인 SPF/DKIM DNS 등록. **A1 직후, 첫날 시작** (DKIM 전파 24h).
-- [ ] **A5. 토스페이먼츠 샌드박스** - 클라이언트/시크릿 키. 실 키 교체는 M7.
+- [ ] **A5. PortOne V2 테스트 결제 설정** - 개발자 테스트 Store와 channel을 사용하며 2026-12-01 사용자 보고로 테스트 결제 흐름을 확인했다. 수단별 PC·모바일 전체 검증은 별도다. 실 키 교체는 M7.
 - [x] **A6. 구글 OAuth Client ID** - 로컬 리다이렉트 URI 등록 완료. 도메인 구매 후에도 스테이징 URI 등록은 D2·D4 공개 주소 준비 뒤 후속.
 - [x] **A7. Sentry / UptimeRobot 가입** - Sentry BE/FE 프로젝트 2개 DSN, UptimeRobot 가입까지 (모니터 등록은 E2). *(B4/B9 연동 완료)*
 
@@ -144,9 +144,9 @@
 
 ---
 
-## 그룹 D. VPS 배포 기반 (서버 기반 준비, 공개 배포 미검증)
+## 그룹 D. VPS 배포 기반 (staging 배포 확인, 보안 직접 검증 일부 잔여)
 
-> 2026-11-23 기준 비root SSH 키 로그인·root/비밀번호 SSH 차단·UFW 정책·Docker/Compose 설치와 배포 디렉터리 준비를 사용자 보고로 확인했다. 2026-11-22 실제 조회로 세 staging A 레코드와 VPS 일치를 확인했다. 공개 배포·HTTPS·외부 포트 스캔·root 로그인 거부 직접 테스트는 미검증이며, 실제 도메인·IP·사용자 값은 공개하지 않는다.
+> 2026-11-23 기준 비root SSH 키 로그인·root/비밀번호 SSH 차단·UFW 정책·Docker/Compose 설치와 배포 디렉터리 준비를 사용자 보고로 확인했다. 2026-11-22 실제 조회로 세 staging A 레코드와 VPS 일치를 확인했다. 2026-12-01 조회로 최신 develop의 staging 배포 성공과 사용자 브라우저 확인을 반영했다. 외부 포트 스캔·root 로그인 거부 직접 테스트는 미검증이며, 실제 도메인·IP·사용자 값은 공개하지 않는다.
 
 > **⚠️ VPS 배포 전 필수 보안 처리 (C1/C2 compose 재사용 시)**
 > 현재 `compose.yml`은 로컬 전용으로 안전하게 설정돼 있으나(포트 127.0.0.1 바인딩),
@@ -176,14 +176,14 @@
 
 ### D3. VPS Docker 환경
 - 선행: D1
-- 산출물: Docker 공식 apt 설치, Compose 설치, `hello-world` 실행, 배포 디렉터리 권한 700 확인. 컨테이너 레지스트리 로그인은 미완료
-- DoD: Docker/Compose 설치와 `hello-world` 성공 확인. 레지스트리 pull은 미검증
-- 결정 필요: 레지스트리 (GHCR vs Docker Hub)
+- 산출물: Docker 공식 apt 설치, Compose 설치, `hello-world` 실행, 배포 디렉터리 권한 700 확인. staging GHCR 이미지 발행·원격 배포 성공 확인(2026-12-01 조회)
+- DoD: Docker/Compose 설치와 `hello-world` 성공 확인. staging GHCR pull을 포함한 원격 배포 성공 확인. production pull은 미확인
+- 레지스트리: GHCR (환경별 image namespace)
 
 ### D4. Caddy + Let's Encrypt 검증
 - 선행: D2, D3, C1, C2
 - 산출물: 스테이징 도메인 HTTPS 정상 응답
-- DoD: 공개 배포·HTTPS·브라우저 인증서 직접 확인 미검증
+- DoD: staging 원격 배포와 사용자 브라우저 흐름 확인 완료(2026-12-01). 인증서 세부 직접 점검과 production 공개 서비스 확인은 별도
 
 ### D5. R2 커스텀 도메인 연결
 - 선행: A3, A1
@@ -222,16 +222,16 @@
 - **frontend ESLint 구현 (2026-08-18)**: ESLint 10 flat config에 JS/TS/Astro recommended와 React Hooks recommended를 적용하고 `.astro`가 포함된 명시적 lint script를 추가했다. frontend CI는 lint를 astro check 앞에서 실행한다. 로컬 전체 gate와 frozen lockfile 설치는 통과했으며 PR의 실제 Actions 통과 확인은 아직 남았다. type-aware lint, Prettier, JSX a11y, import/style 규칙은 제외했다. 상세는 `docs/MODULES/FE/Scaffold/IMPLEMENTATION_FRONTEND_ESLINT.md`.
 - **F1 완료 (2026-08-19)**: PR #123에서 backend, frontend, admin 세 job이 모두 성공했다. frontend ESLint의 실제 Actions 통과까지 확인했으므로 위 "부분 구현"과 "확인 대기" 문구는 도입 이력으로만 남긴다.
 
-### F2. build + push 워크플로우 (CD 구현 준비, 외부 미완료)
+### F2. build + push 워크플로우 (staging 외부 활성, production 미확인)
 - 선행: F1, D3
-- 산출물: develop→staging 또는 release→production 커밋의 CI 성공 뒤 BE/FE/관리자 이미지를 같은 SHA로 빌드하고 GHCR에 푸시. workflow와 private registry 경로는 준비했지만 GitHub 환경·secret·flag 활성화는 미완료.
+- 산출물: develop→staging 또는 release→production 커밋의 CI 성공 뒤 BE/FE/관리자 이미지를 같은 SHA로 빌드하고 GHCR에 푸시. staging publish는 외부 실행을 확인했고 production publish는 미확인이다.
 - DoD: 해당 환경의 develop/release SHA와 레지스트리 이미지 식별자가 일치하고 실패한 CI에서는 발행하지 않는다.
-- 2026-11-25 CD 준비: `develop` staging, `release` production 매핑과 full SHA image publish를 코드로 준비했다. 실제 Actions·GHCR private pull은 외부 활성화 전이다.
+- 2026-12-01 확인: Repository Variables에서 `STAGING_DEPLOY_ENABLED=true`, `PRODUCTION_DEPLOY_ENABLED=false`를 확인했다. 최신 develop `ba72d7b35acb6e007d4e53285bf1a6e336b3a040`의 [CI run](https://github.com/Sy3058/d-web/actions/runs/46172547857)에서 `branch-policy`·`backend`·`frontend`·`admin`·`publish / build`·`deploy / deploy`가 모두 성공했다. release 최신 [run](https://github.com/Sy3058/d-web/actions/runs/45048448183)은 CI만 있고 배포 job이 없어 production publish/pull은 미확인이다.
 - 공급망 보강: 외부 Action 전체 SHA 고정, checkout 자격증명 저장 해제, 배포 secret 없는 이미지 발행 workflow와 별도 SSH 배포 runner 분리. GitHub 보호 규칙·계정 보안 설정은 별도 운영 확인 대상이다.
 
-### F3. 스테이징·운영 자동 배포 (CD 구현 준비, 외부 미완료)
+### F3. 스테이징·운영 자동 배포 (staging 활성, production 미확인)
 - 선행: F2, D4
-- 산출물: 검증된 develop SHA를 staging, release SHA를 production VPS에 배포. deploy runtime/edge, 환경 격리, Cloudflare Access SSH, backup·migration·healthcheck를 준비했으나 VPS 적용·공개 HTTPS·복구 검증은 미완료다. [CD 운영 가이드](../guides/GUIDE_CONTINUOUS_DEPLOYMENT.md)를 따른다.
+- 산출물: 검증된 develop SHA를 staging, release SHA를 production VPS에 배포. 2026-12-01 확인으로 staging publish와 원격 배포 실행은 확인했으며 production 배포, 초기화, 활성화는 미확인 또는 비활성이다. VPS 보안 직접 점검, 외부 포트 스캔, 백업 복구 rehearsal 등은 별도 근거가 없어 완료로 확장하지 않는다. [CD 운영 가이드](../guides/GUIDE_CONTINUOUS_DEPLOYMENT.md)를 따른다.
 - DoD: develop push→staging 또는 release 일반 merge→production, 해당 커밋 CI 성공 및 flag 활성화 뒤 변경 반영. 배포 실패 시 원인과 복구 결과 확인
 - 현재 방식: 해당 환경 API의 짧은 중단을 허용하고 migration 뒤 healthcheck로 복귀한다. 무중단 배포는 이번 범위에 포함하지 않는다.
 
@@ -245,9 +245,10 @@
 ## 그룹 G. M0 완료 검증
 
 - [ ] 로컬 `docker compose up` → BE + FE + 관리자 + DB 모두 healthy
-- [ ] 스테이징 HTTPS 정상 (3개 도메인)
+- [x] 스테이징 공개 서비스·브라우저 흐름 확인 (2026-12-01 사용자 보고. 인증서 세부 직접 점검은 별도)
 - [x] PR 푸시 시 CI 5분 내 통과 (PR #123, backend/frontend/admin 성공)
-- [ ] release 승격 뒤 CI 성공 시 스테이징 자동 반영
+- [x] develop CI 성공 시 스테이징 자동 반영 (최신 ba72d7b 발행·배포 성공)
+- [ ] release 승격 뒤 CI 성공 시 production 자동 반영 (현재 flag false)
 - [ ] R2 백업 버킷에 dump 파일 존재 (수동 1회)
 - [ ] Sentry BE/FE 의도적 에러 수신 확인
 - [ ] UptimeRobot 의도적 다운 알림 수신 확인
@@ -269,5 +270,5 @@
 ## 메모
 
 - 그룹 A의 키들은 그룹 B 작업 중 `.env.example`에 자리만 잡아두고, 실제 값은 발급되는 대로 채움.
-- 그룹 D~F의 작업은 스테이징 환경 기준. **프로덕션 분리는 M7에서** (도메인·DB 인스턴스·SMTP 발신 도메인 모두 별도).
+- 그룹 D~F는 staging 실제 배포와 production 준비를 구분한다. DB·secret 환경 분리는 CD 코드로 준비됐고 production 초기화·활성화는 별도이며 실결제 전환은 M7 gate로 유지한다.
 - 결정 필요 항목은 해당 작업 직전 별도 PR/이슈로 짧게 합의 후 진행.

@@ -1,13 +1,13 @@
 # Continuous Deployment 운영 가이드
 
-이 문서는 현재 저장소의 CD 코드와 사용자 승인 설계를 설명한다. 코드는 준비되어 있지만 실제 VPS 적용, Cloudflare Tunnel 설정, SSH 키 등록, GitHub 환경 활성화는 사용자가 수동으로 수행해야 하며 현재 외부 활성화 완료로 보지 않는다.
+이 문서는 현재 저장소의 CD 코드와 사용자 승인 설계를 설명한다. 2026-12-01 기준 staging publish와 원격 배포 실행은 GitHub Actions에서 확인했으며 production은 비활성 또는 미확인이다. VPS 적용 세부, Cloudflare Tunnel, SSH 키와 환경 설정의 개별 검증은 별도 근거가 있는 항목만 완료로 본다.
 
 ## 배포 경계
 
-| Git ref | 환경 | GitHub 환경 | 기본 상태 |
+| Git ref | 환경 | GitHub 환경 | 현재 상태 (기본값은 false) |
 | --- | --- | --- | --- |
-| `develop` push | `staging` | `staging` | `STAGING_DEPLOY_ENABLED=false` |
-| `release` push | `production` | `production` | `PRODUCTION_DEPLOY_ENABLED=false` |
+| `develop` push | `staging` | `staging` | 현재 `STAGING_DEPLOY_ENABLED=true` (2026-12-01 확인) |
+| `release` push | `production` | `production` | 현재 `PRODUCTION_DEPLOY_ENABLED=false` (2026-12-01 확인) |
 
 PR, `main`, 태그와 작업 브랜치는 배포하지 않는다. 각 앱 이미지는 전체 commit SHA 태그를 사용하고, 서버는 해당 SHA가 대상 통합 브랜치의 현재 HEAD인지 확인한다. 배포 job은 branch-policy, backend, frontend, admin job이 모두 성공한 뒤에만 실행된다.
 
@@ -16,6 +16,8 @@ PR, `main`, 태그와 작업 브랜치는 배포하지 않는다. 각 앱 이미
 ## GitHub 설정
 
 Repository Variables에는 배포 flag와 공개 빌드 주소를 등록한다.
+
+운영 가이드의 기본값(`false` 또는 미설정)과 실제 Repository Variable 값은 구분한다. 현재 실제 값은 staging `true`, production `false`이며 production 자동 배포 활성화로 해석하지 않는다.
 
 - `STAGING_DEPLOY_ENABLED`: 정확히 `true`일 때만 `develop` 배포를 허용한다.
 - `PRODUCTION_DEPLOY_ENABLED`: 정확히 `true`일 때만 `release` 배포를 허용한다.
@@ -172,7 +174,7 @@ docker compose --env-file edge.env -f edge.yml up -d --wait --wait-timeout 180
 3. 같은 저장소 develop → release를 일반 merge commit으로 승격한다. production flag는 아직 `false`이므로 승격 push는 CI만 실행한다. production flag를 임시로 `true`로 바꾸고 release에서 CI를 수동 실행해 production을 내부 기동한다. CI·worker 완료와 컨테이너 health, migration, 백업을 확인한 뒤 production flag를 다시 `false`로 둔다.
 4. 두 환경이 내부에서 정상 기동한 상태에서 위 "최초 edge 전환" 절차를 실행한다. 이제 새 staging 주소와 production 주소가 shared Caddy에 연결된다. 이 최초 전환 전에는 새 주소의 정상 접속을 완료조건으로 삼지 않는다.
 5. 사용자가 두 환경의 HTTPS·쿠키 로그인·관리자·R2 동작을 브라우저에서 확인한다. production owner와 콘텐츠 설정도 완료한다. 실패하면 두 flag를 꺼 둔 채 복구하고, proxy 복구를 DB rollback으로 간주하지 않는다.
-6. 브라우저 확인과 초기 데이터 준비가 끝난 뒤 staging 자동 배포 flag를 켠다. production 자동 배포도 운영 준비 확인 후 켠다. 그 전까지는 정상 기동만으로 운영 활성화 완료를 표시하지 않는다.
+6. 브라우저 확인과 초기 데이터 준비가 끝난 뒤 staging 자동 배포 flag를 켠다. production 자동 배포는 별도 운영 준비와 근거 확인 후 켠다. 현재 staging flag는 켜져 있고 production flag는 꺼져 있다.
 
 ### 이후 정기 배포
 
@@ -181,5 +183,7 @@ staging flag가 켜져 있으면 develop의 CI 성공 후 staging이 갱신된�
 자동 배포를 비활성화하려면 해당 Repository Variable을 `false`로 바꾼다. 이미 실행 중인 workflow·worker는 이 변경만으로 중단되지 않으므로 별도로 상태를 확인한다.
 
 production 최초 배포는 staging과 별도 빈 DB volume과 backend secret을 사용한다. owner 계정, 작품·에피소드, 사이트 문구와 R2 연결을 별도로 초기화해야 하며 healthcheck green만으로 서비스 기능 완료로 판정하지 않는다. 사용자가 브라우저와 관리자에서 초기화·로그인·콘텐츠·결제 전 상태를 확인한다.
+
+2026-12-01 사용자가 브라우저에서 가입 인증번호, 로그인 복구, 비밀번호 재설정 메일, 계정 수정, 프로필 R2 업로드, 테스트 결제 후 전문 자동 열람, 구매내역 영수증, 비공개 구매 재열람을 확인했다. 이는 해당 시나리오의 기록이며 PC·모바일 수단별 전체 매트릭스나 production 활성화 완료를 뜻하지 않는다.
 
 구체적인 서버 명령과 앱 초기 배포는 [deploy README](../../deploy/README.md), 코드 계약과 검증 항목은 [Continuous Deployment 구현 문서](../MODULES/INFRA/DockerCompose/IMPLEMENTATION_CONTINUOUS_DEPLOYMENT.md)를 따른다.

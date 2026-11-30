@@ -1,5 +1,7 @@
 # M3 F 구매 내역 화면
 
+2026-12-01 상태 갱신: 사용자가 **구매 내역·영수증과 일반 비공개 구매 회차 재열람 확인 완료**를 보고했다. 아래 개발 당시의 자동 검증 기록은 유지하며, 당시 남겨 둔 해당 사용자 확인은 이 보고로 갱신한다. 결제수단별 PC·모바일 전체 조합과 환불·장애 복구 완료를 뜻하지 않는다.
+
 ## 범위
 
 `/my/purchases`는 로그인한 독자의 현재 결제 환경 구매 내역을 표시한다. Astro는 `prerender = false`와 `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`를 적용한 개인 정보 없는 셸을 렌더하고 React `PurchaseHistory`가 클라이언트에서 목록을 조회한다. SSR에서 계정·구매 API를 요청하거나 쿠키·개인 query를 HTML에 넣지 않는다.
