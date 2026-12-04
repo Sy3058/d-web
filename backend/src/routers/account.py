@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.lib.auth import (
     clear_admin_pending_cookie,
@@ -35,7 +36,7 @@ class _PrivateAccountRoute(APIRoute):
         async def private_handler(request: Request) -> Response:
             try:
                 response = await handler(request)
-            except HTTPException as exc:
+            except StarletteHTTPException as exc:
                 exc.headers = {**(exc.headers or {}), "Cache-Control": "no-store"}
                 raise
             except RequestValidationError as exc:
