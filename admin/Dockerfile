@@ -1,4 +1,4 @@
-FROM node:24.22.3-alpine AS builder
+FROM node:24.24.0-alpine AS builder
 
 WORKDIR /app
 
@@ -14,7 +14,7 @@ RUN pnpm install --frozen-lockfile
 ARG VITE_API_URL=http://localhost:8000
 RUN VITE_API_URL=$VITE_API_URL pnpm --filter admin build
 
-FROM nginx:alpine
+FROM nginx:1.30.9-alpine
 
 COPY --from=builder /app/admin/dist /usr/share/nginx/html
 COPY admin/nginx.conf /etc/nginx/conf.d/default.conf
