@@ -1,4 +1,4 @@
-FROM node:24.22.3-alpine AS builder
+FROM node:24.24.0-alpine AS builder
 
 WORKDIR /app
 
@@ -14,7 +14,7 @@ RUN pnpm install --frozen-lockfile
 ARG PUBLIC_API_URL=http://localhost:8000
 RUN PUBLIC_API_URL=$PUBLIC_API_URL pnpm --filter frontend build
 
-FROM node:24.22.3-alpine
+FROM node:24.24.0-alpine
 
 WORKDIR /app
 

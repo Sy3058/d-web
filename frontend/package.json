@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.1",
   "engines": {
-    "node": ">=24.22.3"
+    "node": ">=24.24.0"
   },
   "scripts": {
     "dev": "astro dev",
@@ -23,10 +23,10 @@
     "@portone/browser-sdk": "0.1.13",
     "@sentry/astro": "^10.55.0",
     "@tailwindcss/vite": "^4.3.0",
-    "@tiptap/core": "3.27.4",
-    "@tiptap/extension-link": "3.27.4",
-    "@tiptap/pm": "3.27.4",
-    "@tiptap/starter-kit": "3.27.4",
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-link": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
     "astro": "^7.4.7",
@@ -36,18 +36,18 @@
     "react-easy-crop": "6.2.2",
     "react-hook-form": "^7.79.0",
     "tailwindcss": "^4.3.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
     "@eslint/js": "^10.0.1",
-    "eslint": "^10.4.1",
+    "eslint": "^10.15.0",
     "eslint-plugin-astro": "~3.0.1",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.6.0",
     "jsdom": "29.1.1",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.67.0",
-    "vitest": "^4.1.10"
+    "typescript-eslint": "^8.73.0",
+    "vitest": "^4.1.12"
   }
 }
