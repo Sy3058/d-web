@@ -13,6 +13,8 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AuthIndexRouteImport } from './routes/_auth/index'
 import { Route as AuthSiteTextsRouteImport } from './routes/_auth/site-texts'
+import { Route as AuthRevenueRouteImport } from './routes/_auth/revenue'
+import { Route as AuthRefundsRouteImport } from './routes/_auth/refunds'
 import { Route as AuthArtistProfileRouteImport } from './routes/_auth/artist-profile'
 import { Route as AuthWorksIndexRouteImport } from './routes/_auth/works/index'
 import { Route as AuthCommissionIndexRouteImport } from './routes/_auth/commission/index'
@@ -42,6 +44,16 @@ const AuthIndexRoute = AuthIndexRouteImport.update({
 const AuthSiteTextsRoute = AuthSiteTextsRouteImport.update({
   id: '/site-texts',
   path: '/site-texts',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthRevenueRoute = AuthRevenueRouteImport.update({
+  id: '/revenue',
+  path: '/revenue',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthRefundsRoute = AuthRefundsRouteImport.update({
+  id: '/refunds',
+  path: '/refunds',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthArtistProfileRoute = AuthArtistProfileRouteImport.update({
@@ -107,6 +119,8 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthIndexRoute
   '/login': typeof LoginRoute
   '/artist-profile': typeof AuthArtistProfileRoute
+  '/refunds': typeof AuthRefundsRoute
+  '/revenue': typeof AuthRevenueRoute
   '/site-texts': typeof AuthSiteTextsRoute
   '/commission/$itemId': typeof AuthCommissionItemIdRoute
   '/commission/new': typeof AuthCommissionNewRoute
@@ -122,6 +136,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/artist-profile': typeof AuthArtistProfileRoute
+  '/refunds': typeof AuthRefundsRoute
+  '/revenue': typeof AuthRevenueRoute
   '/site-texts': typeof AuthSiteTextsRoute
   '/': typeof AuthIndexRoute
   '/commission/$itemId': typeof AuthCommissionItemIdRoute
@@ -140,6 +156,8 @@ export interface FileRoutesById {
   '/_auth': typeof AuthRouteWithChildren
   '/login': typeof LoginRoute
   '/_auth/artist-profile': typeof AuthArtistProfileRoute
+  '/_auth/refunds': typeof AuthRefundsRoute
+  '/_auth/revenue': typeof AuthRevenueRoute
   '/_auth/site-texts': typeof AuthSiteTextsRoute
   '/_auth/': typeof AuthIndexRoute
   '/_auth/commission/$itemId': typeof AuthCommissionItemIdRoute
@@ -159,6 +177,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/artist-profile'
+    | '/refunds'
+    | '/revenue'
     | '/site-texts'
     | '/commission/$itemId'
     | '/commission/new'
@@ -174,6 +194,8 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/artist-profile'
+    | '/refunds'
+    | '/revenue'
     | '/site-texts'
     | '/'
     | '/commission/$itemId'
@@ -191,6 +213,8 @@ export interface FileRouteTypes {
     | '/_auth'
     | '/login'
     | '/_auth/artist-profile'
+    | '/_auth/refunds'
+    | '/_auth/revenue'
     | '/_auth/site-texts'
     | '/_auth/'
     | '/_auth/commission/$itemId'
@@ -238,6 +262,20 @@ declare module '@tanstack/react-router' {
       path: '/site-texts'
       fullPath: '/site-texts'
       preLoaderRoute: typeof AuthSiteTextsRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/revenue': {
+      id: '/_auth/revenue'
+      path: '/revenue'
+      fullPath: '/revenue'
+      preLoaderRoute: typeof AuthRevenueRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/refunds': {
+      id: '/_auth/refunds'
+      path: '/refunds'
+      fullPath: '/refunds'
+      preLoaderRoute: typeof AuthRefundsRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/artist-profile': {
@@ -322,6 +360,8 @@ declare module '@tanstack/react-router' {
 
 interface AuthRouteChildren {
   AuthArtistProfileRoute: typeof AuthArtistProfileRoute
+  AuthRefundsRoute: typeof AuthRefundsRoute
+  AuthRevenueRoute: typeof AuthRevenueRoute
   AuthSiteTextsRoute: typeof AuthSiteTextsRoute
   AuthIndexRoute: typeof AuthIndexRoute
   AuthCommissionItemIdRoute: typeof AuthCommissionItemIdRoute
@@ -338,6 +378,8 @@ interface AuthRouteChildren {
 
 const AuthRouteChildren: AuthRouteChildren = {
   AuthArtistProfileRoute: AuthArtistProfileRoute,
+  AuthRefundsRoute: AuthRefundsRoute,
+  AuthRevenueRoute: AuthRevenueRoute,
   AuthSiteTextsRoute: AuthSiteTextsRoute,
   AuthIndexRoute: AuthIndexRoute,
   AuthCommissionItemIdRoute: AuthCommissionItemIdRoute,

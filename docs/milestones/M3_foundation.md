@@ -1,10 +1,10 @@
 # M3. 결제 + 유료 콘텐츠 잠금 + 후원 - 세부
 
-## 현재 진행 상태 (2026-12-01)
+## 현재 진행 상태 (2026-12-05)
 
 2026-12-01 상태 동기화: 사용자가 가입 인증번호·로그인 복구·비밀번호 재설정 메일, 계정 수정·프로필 이미지 업로드, 테스트 결제 후 전문 자동 열람·구매 내역·영수증·일반 비공개 구매 회차 재열람의 브라우저 확인 완료를 보고했다. 이는 사용자 확인 증거이며 에이전트가 브라우저를 실행한 결과가 아니다. 결제수단별 PC·모바일 전체 조합, webhook ack 시간과 환불·장애 복구의 외부 검증 완료까지 의미하지 않는다.
 
-F의 구현·자동 검증과 위 구매 경험 확인은 완료됐다. 수단별 외부 검증 및 통합 P0 gate는 아래 체크리스트에서 별도로 관리한다. 다음 개발은 **G 환불·기본 매출**이며, A·B 이미지/완독, H 후원, I 상세 수익과 M3 전체 완료는 남아 있다.
+F의 구현·자동 검증과 위 구매 경험 확인은 완료됐다. 2026-12-05에는 **G 환불·기본 매출**의 로컬 API·화면·복구 구현을 추가했다. [구현·자동 검증 기록](../MODULES/BE/Payment/IMPLEMENTATION_REFUNDS_REVENUE.md)과 실제 PortOne 취소·메일 수신·브라우저·배포 확인을 구분한다. 수단별 외부 검증 및 통합 P0 gate는 아래 체크리스트에서 별도로 관리하며, A·B 이미지/완독, H 후원, I 상세 수익과 M3 전체 완료는 남아 있다.
 
 | 항목 | 내용 |
 |------|------|
@@ -245,6 +245,7 @@ cancel_pending 실패 확정 ─→ paid (사용자 환불) | review_required (�
 
 - 금액은 정수 KRW다. `gross`는 검증된 승인 시점의 구매·후원, `refund`는 확인된 전액 취소, `net=gross-refund`다. `cancel_pending`은 승인 사실을 지우지 않으므로 취소 확인 전까지 gross에 남고 refund에는 들어가지 않는다.
 - P0 화면은 구매 gross/refund/net과 결제 상태 재확인이 필요한 주문만 제공한다. P1에서 후원, 작품·회차·결제수단 breakdown과 첫 구매 전환율을 확장한다.
+- G의 기본 구매 매출은 검증된 구매 확정으로 생성된 Purchase를 기준으로 승인·확정 환불을 각 발생 기간에 집계한다. 구매 권한 없는 시스템 보상 취소는 구매 매출에서 제외하고 운영 재확인 목록에서 추적한다. PG 전체 자금 이동·정산 합계를 대신하지 않는다.
 - 기본 query는 `environment=live`이며 test 주문을 제외한다. 테스트 환경은 명시적 filter와 TEST 배지로만 조회한다. 전환율도 test를 제외한다.
 - 일/주/월 경계는 Asia/Seoul을 UTC half-open 범위로 바꿔 조회한다. PG 수수료·정산 입금·세금은 표시하지 않는다.
 - 매출·환불·후원·구매내역 API와 대응 SSR은 모두 no-store다. admin은 `require_owner`이며 reader·moderator는 403이다.
@@ -454,6 +455,7 @@ cancel_pending 실패 확정 ─→ paid (사용자 환불) | review_required (�
 
 ### G. 환불·기본 매출
 
+- 2026-12-05 로컬 구현·자동 검증 완료: 사용자 요청·owner 처리·취소 복구·결과 메일·구매 매출 API와 독자·관리자 화면을 연결했다. Backend 1,367개·Frontend 411개·Admin 141개 테스트와 전체 앱 게이트, scratch migration 왕복·drift를 통과했다. 리뷰 후 종결된 환불의 운영 조치 사유 잔류를 수정하고 4개 회귀를 추가했다. 실제 채널·메일·브라우저 확인은 [구현 기록](../MODULES/BE/Payment/IMPLEMENTATION_REFUNDS_REVENUE.md)에서 구분한다. 커밋·배포·통합 P0 gate 완료를 의미하지 않는다.
 - `refund_requests.cancel_attempt_no`, 사용자 요청, owner CAS 승인·제한된 거부·두 종류 retry·취소 복구·지속 가능한 결과 메일, 구매 gross/refund/net·결제 상태 재확인 목록을 구현한다.
 - 완료 증거: 첫 발급·승인과 retry·첫 발급 barrier 단일 승자, approve·reject 단일 승자, 168시간 재시도 경계, timeout·outstanding·3시간 경계 복구, `FAILED → active → 전문 발급 → retry 409`와 취소 호출 0, 자격 상실 종결·메일 예약과 retry/reject 경합, 사용자 환불의 현재 cancellation `FAILED + payment PAID + dispatch token NULL` active 복원, 이전 시도의 늦은 `FAILED` 무시, processing timeout은 자격시간 뒤에도 같은 attempt·key·body로 복구, 확정 실패 뒤 retry는 attempt 증가·새 key 발급·body 유지, 현재 REQUESTED·상태 누락·미매칭에서 새 write 0, 발송 token CAS loser의 POST 0, token 유실의 자동 회수·권한 복원 0, token·attempt·key가 다른 외부 응답 적용 0, 메일 실패·재시작 뒤 sent 또는 action_required 수렴, test 기본 제외.
 

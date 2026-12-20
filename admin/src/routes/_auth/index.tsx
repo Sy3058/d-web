@@ -40,6 +40,12 @@ function Dashboard() {
       <Link to="/commission" className="admin-control admin-control-ghost">
         커미션 관리
       </Link>
+      <Link to="/refunds" className="admin-control admin-control-ghost">
+        환불 요청 관리
+      </Link>
+      <Link to="/revenue" className="admin-control admin-control-ghost">
+        매출 집계
+      </Link>
       <Link to="/site-texts" className="admin-control admin-control-ghost">
         사이트 문구 편집
       </Link>

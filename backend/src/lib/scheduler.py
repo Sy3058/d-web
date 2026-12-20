@@ -34,6 +34,7 @@ from src.models.work import Episode
 from src.services.payment_reconciliation_service import reconcile_payments
 from src.services.payment_webhook_service import process_webhook_receipts
 from src.services.portone_rest import PortOneRestAdapter
+from src.services.refund_notification_service import process_refund_notifications
 from src.services.signup_service import RESEND_COOLDOWN
 
 log = structlog.get_logger(__name__)
@@ -146,6 +147,10 @@ async def _run_payment_reconciliation_job() -> None:
         await reconcile_payments(async_session_maker, adapter)
 
 
+async def _run_refund_notification_job() -> None:
+    await process_refund_notifications(async_session_maker)
+
+
 def _on_job_error(event: JobExecutionEvent) -> None:
     # APScheduler는 잡 예외를 삼키고 다음 틱에 재시도한다(스케줄러는 안 죽음).
     # 자체 로거(ERROR)로만 남으면 반복 실패를 못 알아채므로 Sentry로 승격.
@@ -191,6 +196,13 @@ def create_scheduler() -> AsyncIOScheduler:
         "interval",
         seconds=30,
         id="payment_reconciliation",
+        next_run_time=datetime.now(UTC),
+    )
+    scheduler.add_job(
+        _run_refund_notification_job,
+        "interval",
+        seconds=60,
+        id="refund_notifications",
         next_run_time=datetime.now(UTC),
     )
     scheduler.add_listener(_on_job_error, EVENT_JOB_ERROR)

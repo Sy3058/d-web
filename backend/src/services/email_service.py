@@ -154,3 +154,21 @@ async def send_password_reset_complete_email(email: str, login_url: str | None =
             "variables": {"loginurl": login_url},
         },
     )
+
+
+async def send_refund_result_email(payload: dict[str, object], idempotency_key: str) -> bool:
+    """Report whether Resend accepted this exact refund result message."""
+    api_key = settings.resend_api_key.get_secret_value()
+    if not api_key:
+        return False
+
+    async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
+        response = await client.post(
+            _RESEND_API_URL,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Idempotency-Key": idempotency_key,
+            },
+            json=payload,
+        )
+        return response.is_success

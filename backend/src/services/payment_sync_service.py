@@ -30,6 +30,14 @@ from src.services.portone_rest import (
     PortOnePaymentSnapshot,
     PortOneRestAdapter,
 )
+from src.services.refund_cancellation_service import dispatch_refund_cancellation
+from src.services.refund_state import (
+    RefundContext,
+    apply_refund_observation,
+    lock_open_request,
+    matches_payment,
+    notify_refund,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -100,6 +108,8 @@ async def sync_payment(
         payment, failed = None, True
     now = now or datetime.now(UTC)
     dispatch = False
+    refund_dispatch = None
+    refund_notify = None
     async with session_factory() as session, session.begin():
         receipt = None
         if receipt_id is not None:
@@ -180,9 +190,38 @@ async def sync_payment(
             and type(cancellation.total_amount) is int
             and cancellation.total_amount == order.provider_total_amount
         )
-        if order.status == "cancelled":
+        refund = None
+        if purchase is not None and (
+            order.cancel_reason == PaymentCancelReason.CUSTOMER_REFUND
+            or (payment is not None and payment.money_state == "CANCELLED")
+        ):
+            refund = await lock_open_request(session, purchase.id)
+        if refund is not None:
+            context = RefundContext(order, purchase, refund)
+            outcome = apply_refund_observation(session, context, payment, now, source)
+            if outcome == "approved":
+                refund_notify = refund.id
+            elif outcome == "review_required":
+                alert_reason = order.needs_action_reason
+            elif (
+                outcome == "pending" and context.processing and order.cancel_dispatch_token is None
+            ):
+                refund_dispatch = (refund.id, refund.cancel_attempt_no)
+        elif order.status == "cancelled":
             order.next_reconcile_at = None
-            if payment and payment.money_state == "PAID" and not confirmed_system_cancellation:
+            confirmed_refund = (
+                order.cancel_reason == PaymentCancelReason.CUSTOMER_REFUND
+                and payment is not None
+                and matches_payment(order, payment)
+                and cancellation is not None
+                and cancellation.state == PortOneCancellationState.SUCCEEDED
+                and cancellation.total_amount == payment.total_amount
+            )
+            if (
+                payment
+                and payment.money_state == "PAID"
+                and not (confirmed_system_cancellation or confirmed_refund)
+            ):
                 reason = "cancelled_payment_paid"
         elif failed or payment is None:
             if not failed and order.status in _OPEN and order.expires_at <= now:
@@ -356,6 +395,22 @@ async def sync_payment(
         _report_anomaly(*alert)
     if raise_on_unavailable and (failed or payment is None):
         raise PaymentSyncUnavailable("Payment provider state is unavailable")
+    if refund_notify is not None:
+        await notify_refund(session_factory, refund_notify, fixed_now)
+    if refund_dispatch is not None:
+        refund_id, attempt = refund_dispatch
+        clock_args = {} if fixed_now is None else {"clock": lambda: fixed_now}
+        await dispatch_refund_cancellation(
+            session_factory,
+            adapter,
+            refund_id,
+            source,
+            expected_attempt=attempt,
+            **clock_args,
+        )
+        async with session_factory() as session:
+            current = await session.get(PaymentOrder, original.id)
+            result = current.status
     if dispatch:
         if fixed_now is None:
             dispatch_outcome = await dispatch_system_cancellation(

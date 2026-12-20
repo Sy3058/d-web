@@ -49,18 +49,58 @@ it('작품 카드에 금액과 결제 일시를 표시하고 내부 주문명과
   const receipt = container.querySelector('a[target="_blank"]'); expect(receipt?.getAttribute('rel')).toBe('noopener noreferrer');
   expect(container.querySelector(`a[href="${item.viewer_path}"]`)).not.toBeNull(); expect(fetch).toHaveBeenCalledTimes(1);
 });
-it('비활성 구매는 카드에 연결하지 않고 상태와 열람 및 환불 상세를 표시하지 않는다', async () => {
+it('비활성 구매에는 뷰어 링크 없이 환불 상태를 표시한다', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([
     { ...item, id: '1', status: 'refunded', first_viewed_at: item.paid_at, refund_amount: 1500, refunded_at: item.paid_at },
-    { ...item, id: '2', status: 'refund_pending', receipt_url: null, viewer_path: null },
-    { ...item, id: '3', status: 'review_required', receipt_url: 'javascript:alert(1)' },
+    { ...item, id: '2', status: 'refund_pending', receipt_url: null, viewer_path: null, refund_request: { id: 'r2', status: 'processing', requested_at: item.paid_at } },
+    { ...item, id: '3', status: 'review_required', receipt_url: 'javascript:alert(1)', refund_request: { id: 'r3', status: 'action_required', requested_at: item.paid_at } },
   ])));
   await mount();
-  expect(container.textContent).not.toMatch(/환불 완료|환불 처리 중|확인 필요|환불 금액|환불 일시|열람 기록|첫 열람/);
+  expect(container.textContent).toContain('환불 완료');
+  expect(container.textContent).toContain('환불 처리 중');
+  expect(container.textContent).toContain('환불 요청 확인 중');
+  expect(container.textContent).not.toMatch(/환불 금액|환불 일시|열람 기록|첫 열람/);
   expect(container.querySelector('details')).toBeNull();
   expect(container.querySelectorAll('li > div:first-child > a')).toHaveLength(0);
   expect(container.querySelectorAll('time')).toHaveLength(3);
   expect(container.querySelectorAll('a')).toHaveLength(1);
+});
+
+it.each([200, 409])('환불 신청 결과 %s 뒤 요청을 한 번만 보내고 서버 적격 상태를 다시 읽는다', async (status) => {
+  const pending = { id: 'request', status: 'pending' as const, requested_at: item.paid_at };
+  let finish!: (value: Response) => void;
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(response([{ ...item, refund_eligible: true }]))
+    .mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }))
+    .mockResolvedValueOnce(response([{ ...item, refund_eligible: false, refund_request: pending }]));
+  vi.stubGlobal('fetch', fetch);
+  await mount();
+  await click('환불 요청');
+  const form = container.querySelector('form')!;
+  const reason = form.querySelector('select')!;
+  expect(form.querySelector<HTMLButtonElement>('[type="submit"]')?.disabled).toBe(true);
+  await act(async () => {
+    reason.value = 'technical_issue';
+    reason.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await act(async () => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1][0]).toContain('/purchases/purchase/refund-requests');
+  expect(fetch.mock.calls[1][1]).toEqual(expect.objectContaining({
+    method: 'POST', credentials: 'include', cache: 'no-store',
+    body: JSON.stringify({ reason: 'technical_issue', detail: '' }),
+  }));
+  await act(async () => finish(new Response(JSON.stringify(status === 200 ? pending : { detail: { code: 'private_conflict' } }), { status })));
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch.mock.calls[2][0]).toContain('/my/purchases?page=1');
+  expect(container.textContent).toContain('환불 요청 접수');
+  expect(container.querySelector('form')).toBeNull();
+  expect(Array.from(container.querySelectorAll('button')).some((button) => button.textContent === '환불 요청')).toBe(false);
+  if (status === 409) expect(container.querySelector('[role="alert"]')?.textContent).toContain('접수하지 못했어요');
+  expect(container.textContent).not.toContain('private_conflict');
 });
 it('401 refresh 성공 시 목록을 표시한다', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(new Response('', { status: 401 })).mockResolvedValueOnce(new Response('{}')).mockResolvedValueOnce(response());

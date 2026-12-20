@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from src.models.payment import PurchaseStatus
+from src.schemas.refund import RefundRequestSummary
 
 
 class PurchaseHistoryItem(BaseModel):
@@ -22,6 +23,9 @@ class PurchaseHistoryItem(BaseModel):
     refund_amount: int | None
     receipt_url: str | None
     viewer_path: str | None
+    refund_eligible: bool = False
+    refund_ineligible_reason: str | None = None
+    refund_request: RefundRequestSummary | None = None
 
 
 class PurchaseHistoryRead(BaseModel):
