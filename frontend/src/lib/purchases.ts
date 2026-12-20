@@ -1,6 +1,12 @@
 import { api } from './api';
 
 export type PurchaseStatus = 'active' | 'refund_pending' | 'refunded' | 'review_required';
+export type RefundReason = 'change_of_mind' | 'technical_issue' | 'other';
+export interface RefundRequest {
+  id: string;
+  status: 'pending' | 'processing' | 'approved' | 'rejected' | 'action_required';
+  requested_at: string;
+}
 export interface PurchaseHistoryItem {
   id: string;
   payment_id: string;
@@ -17,6 +23,9 @@ export interface PurchaseHistoryItem {
   refund_amount: number | null;
   receipt_url: string | null;
   viewer_path: string | null;
+  refund_eligible?: boolean;
+  refund_ineligible_reason?: string | null;
+  refund_request?: RefundRequest | null;
 }
 export interface PurchaseHistoryRead {
   items: PurchaseHistoryItem[];
@@ -32,6 +41,9 @@ export function parsePurchasePage(value: string | null): number {
 }
 export function getPurchaseHistory(page: number): Promise<PurchaseHistoryRead> {
   return api.get<PurchaseHistoryRead>(`/my/purchases?page=${parsePurchasePage(String(page))}`, { cache: 'no-store' });
+}
+export function requestPurchaseRefund(id: string, reason: RefundReason, detail: string): Promise<RefundRequest> {
+  return api.post<RefundRequest>(`/purchases/${encodeURIComponent(id)}/refund-requests`, { reason, detail }, { cache: 'no-store' });
 }
 export function safeReceiptUrl(value: string | null): string | null {
   if (!value || /[\s\\]/.test(value)

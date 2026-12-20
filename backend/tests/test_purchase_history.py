@@ -82,12 +82,18 @@ async def test_snapshot_private_link_read_only(
         "refund_amount",
         "receipt_url",
         "viewer_path",
+        "refund_eligible",
+        "refund_ineligible_reason",
+        "refund_request",
     }
     assert item["item_title"] == "구매 당시"
     assert item["work_title"] == work.title
     assert item["amount"] == 500
     assert item["viewer_path"] == f"/works/{work.id}/{ep.public_id}"
     assert item["receipt_url"] == order.receipt_url
+    assert item["refund_eligible"] is True
+    assert item["refund_ineligible_reason"] is None
+    assert item["refund_request"] is None
     await db_session.refresh(purchase)
     assert purchase.first_viewed_at is None
 

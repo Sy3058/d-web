@@ -568,6 +568,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/refund-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Refunds */
+        get: operations["get_refunds_admin_refund_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/refund-requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Refund */
+        post: operations["approve_refund_admin_refund_requests__request_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/refund-requests/{request_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Refund */
+        post: operations["reject_refund_admin_refund_requests__request_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/refund-requests/{request_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Refund */
+        post: operations["retry_refund_admin_refund_requests__request_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/refund-requests/{request_id}/retry-notification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Notification */
+        post: operations["retry_notification_admin_refund_requests__request_id__retry_notification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/revenue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Revenue */
+        get: operations["revenue_admin_revenue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payment Actions */
+        get: operations["payment_actions_admin_payments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/commission-items": {
         parameters: {
             query?: never;
@@ -914,6 +1033,23 @@ export interface paths {
         get: operations["purchase_history_my_purchases_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/purchases/{purchase_id}/refund-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Refund */
+        post: operations["request_refund_purchases__purchase_id__refund_requests_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1455,12 +1591,59 @@ export interface components {
             /** Confirm Password */
             confirm_password: string;
         };
+        /** PaymentActionItem */
+        PaymentActionItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Payment Id */
+            payment_id: string;
+            /** Item Title */
+            item_title: string;
+            /** Expected Amount */
+            expected_amount: number;
+            environment: components["schemas"]["PaymentEnvironment"];
+            status: components["schemas"]["PaymentOrderStatus"];
+            /** Needs Action Reason */
+            needs_action_reason: string | null;
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Can Sync
+             * @default true
+             * @constant
+             */
+            can_sync: true;
+        };
+        /** PaymentActionList */
+        PaymentActionList: {
+            /** Items */
+            items: components["schemas"]["PaymentActionItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
         /** PaymentCompleteRead */
         PaymentCompleteRead: {
             /** Payment Id */
             payment_id: string;
             status: components["schemas"]["PaymentOrderStatus"];
         };
+        /**
+         * PaymentEnvironment
+         * @enum {string}
+         */
+        PaymentEnvironment: "test" | "live";
         /**
          * PaymentOrderStatus
          * @enum {string}
@@ -1566,6 +1749,14 @@ export interface components {
             receipt_url: string | null;
             /** Viewer Path */
             viewer_path: string | null;
+            /**
+             * Refund Eligible
+             * @default false
+             */
+            refund_eligible: boolean;
+            /** Refund Ineligible Reason */
+            refund_ineligible_reason?: string | null;
+            refund_request?: components["schemas"]["RefundRequestSummary"] | null;
         };
         /** PurchaseHistoryRead */
         PurchaseHistoryRead: {
@@ -1586,6 +1777,106 @@ export interface components {
          * @enum {string}
          */
         PurchaseStatus: "active" | "refund_pending" | "refunded" | "review_required";
+        /** RefundDecision */
+        RefundDecision: {
+            /** Admin Note */
+            admin_note?: string | null;
+        };
+        /**
+         * RefundNotificationStatus
+         * @enum {string}
+         */
+        RefundNotificationStatus: "none" | "pending" | "sent" | "action_required";
+        /**
+         * RefundReason
+         * @enum {string}
+         */
+        RefundReason: "change_of_mind" | "technical_issue" | "other";
+        /** RefundRequestCreate */
+        RefundRequestCreate: {
+            reason: components["schemas"]["RefundReason"];
+            /** Detail */
+            detail?: string | null;
+        };
+        /** RefundRequestList */
+        RefundRequestList: {
+            /** Items */
+            items: components["schemas"]["RefundRequestRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** RefundRequestRead */
+        RefundRequestRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["RefundStatus"];
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /**
+             * Purchase Id
+             * Format: uuid
+             */
+            purchase_id: string;
+            /**
+             * Payment Order Id
+             * Format: uuid
+             */
+            payment_order_id: string;
+            /** Payment Id */
+            payment_id: string;
+            /** Item Title */
+            item_title: string;
+            /** Amount */
+            amount: number;
+            environment: components["schemas"]["PaymentEnvironment"];
+            reason: components["schemas"]["RefundReason"];
+            /** Detail */
+            detail: string | null;
+            /** Cancel Attempt No */
+            cancel_attempt_no: number;
+            /** Admin Note */
+            admin_note: string | null;
+            notification_status: components["schemas"]["RefundNotificationStatus"];
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Can Approve */
+            can_approve: boolean;
+            /** Can Reject */
+            can_reject: boolean;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Can Retry Notification */
+            can_retry_notification: boolean;
+        };
+        /** RefundRequestSummary */
+        RefundRequestSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["RefundStatus"];
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+        };
+        /**
+         * RefundStatus
+         * @enum {string}
+         */
+        RefundStatus: "pending" | "processing" | "approved" | "rejected" | "action_required";
         /** ResendVerificationRequest */
         ResendVerificationRequest: {
             /**
@@ -1607,6 +1898,47 @@ export interface components {
             message: string;
             /** Login Url */
             login_url: string;
+        };
+        /** RevenuePeriod */
+        RevenuePeriod: {
+            /** Gross */
+            gross: number;
+            /** Refund */
+            refund: number;
+            /** Net */
+            net: number;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+        };
+        /** RevenueRead */
+        RevenueRead: {
+            /** Gross */
+            gross: number;
+            /** Refund */
+            refund: number;
+            /** Net */
+            net: number;
+            environment: components["schemas"]["PaymentEnvironment"];
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "day" | "week" | "month";
+            /** Items */
+            items: components["schemas"]["RevenuePeriod"][];
         };
         /**
          * RoleEnum
@@ -3059,6 +3391,242 @@ export interface operations {
             };
         };
     };
+    get_refunds_admin_refund_requests_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                environment?: components["schemas"]["PaymentEnvironment"];
+                status?: components["schemas"]["RefundStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundRequestList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_refund_admin_refund_requests__request_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundRequestRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_refund_admin_refund_requests__request_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundRequestRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_refund_admin_refund_requests__request_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundRequestRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_notification_admin_refund_requests__request_id__retry_notification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundRequestRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revenue_admin_revenue_get: {
+        parameters: {
+            query?: {
+                environment?: components["schemas"]["PaymentEnvironment"];
+                start?: string | null;
+                end?: string | null;
+                group?: "day" | "week" | "month";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevenueRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    payment_actions_admin_payments_get: {
+        parameters: {
+            query?: {
+                environment?: components["schemas"]["PaymentEnvironment"];
+                page?: number;
+                status?: components["schemas"]["PaymentOrderStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentActionList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_commission_items_admin_commission_items_get: {
         parameters: {
             query?: never;
@@ -3745,6 +4313,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseHistoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_refund_purchases__purchase_id__refund_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purchase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundRequestSummary"];
                 };
             };
             /** @description Validation Error */

@@ -320,7 +320,7 @@ site_texts
 
 ## 3. 결제 도메인 [부분 구현 - M3 그룹 C]
 
-> `payment_orders`, `purchases`, `payment_webhook_receipts`, `payment_logs`는 M3 그룹 C의 revision `d0c3a4b5e6f7`에서 구현했다. 주문 생명주기·동기화·권한 서비스와 `refund_requests`·`donations`는 후속 그룹 범위다. PortOne은 실제 자금 상태, `payment_orders`는 로컬 주문·동기화 상태, `purchases`는 열람 권한의 기준이다. 모든 외부 `PAID`는 구매/후원 결과 또는 전액 보상 취소로 종결한다. 구매 commit 뒤 일반 비공개는 기존 full 권한을 유지하고, 비공개·soft delete commit 뒤 늦은 `PAID`는 권한 없이 전액 보상한다. M3는 개발자 소유 테스트 고객사, M7 실결제는 작가 소유의 새 고객사를 사용하며 외부 거래를 이관하지 않는다. 두 환경은 같은 schema를 쓰되 Store·secret·DB를 분리하고 `environment`를 영구 provenance로 보존한다.
+> `payment_orders`, `purchases`, `payment_webhook_receipts`, `payment_logs`는 M3 그룹 C의 revision `d0c3a4b5e6f7`에서 구현했다. 주문 생명주기·동기화·권한 서비스는 D~F, `refund_requests`는 G에서 구현하며 `donations`는 후속 범위다. PortOne은 실제 자금 상태, `payment_orders`는 로컬 주문·동기화 상태, `purchases`는 열람 권한의 기준이다. 모든 외부 `PAID`는 구매/후원 결과 또는 전액 보상 취소로 종결한다. 구매 commit 뒤 일반 비공개는 기존 full 권한을 유지하고, 비공개·soft delete commit 뒤 늦은 `PAID`는 권한 없이 전액 보상한다. M3는 개발자 소유 테스트 고객사, M7 실결제는 작가 소유의 새 고객사를 사용하며 외부 거래를 이관하지 않는다. 두 환경은 같은 schema를 쓰되 Store·secret·DB를 분리하고 `environment`를 영구 provenance로 보존한다.
 
 ### payment_orders
 ```sql
@@ -446,24 +446,33 @@ payment_logs
 ```
 > 일반 거절·사용자 취소는 감사 로그만, 불변식 위반·장기 미수렴만 Sentry 대상이다.
 
-### refund_requests [계획 - M3 그룹 G]
+### refund_requests [M3 그룹 G]
+
+revision `d6e1f2a3b4c5`에서 구현한다. 상태 전이·메일·검증은 [구현 기록](MODULES/BE/Payment/IMPLEMENTATION_REFUNDS_REVENUE.md)을 따른다.
 ```sql
 refund_requests
 ├── id           UUID PRIMARY KEY DEFAULT gen_random_uuid()
 ├── purchase_id  UUID NOT NULL REFERENCES purchases(id)
 ├── requested_by UUID NOT NULL REFERENCES users(id)
-├── reason       VARCHAR(40) NOT NULL
+├── reason       VARCHAR(24) NOT NULL -- change_of_mind | technical_issue | other
 ├── detail       VARCHAR(1000)
 ├── status       VARCHAR(24) NOT NULL
 │                CHECK (status IN ('pending', 'processing', 'approved', 'rejected', 'action_required'))
 ├── cancel_attempt_no INTEGER NOT NULL DEFAULT 0 CHECK (cancel_attempt_no >= 0)
 ├── resolved_by  UUID REFERENCES users(id)
 ├── admin_note   VARCHAR(1000)
+├── resolution_reason VARCHAR(32)
+├── failed_cancellation_ids JSONB NOT NULL DEFAULT '[]'
 ├── notification_status VARCHAR(24) NOT NULL DEFAULT 'none'
 │                CHECK (notification_status IN ('none', 'pending', 'sent', 'action_required'))
 ├── notification_attempts INTEGER NOT NULL DEFAULT 0
 ├── next_notification_at TIMESTAMPTZ
 ├── notified_at  TIMESTAMPTZ
+├── notification_claim_token UUID
+├── notification_claimed_at TIMESTAMPTZ
+├── notification_first_attempt_at TIMESTAMPTZ
+├── notification_payload JSONB -- 같은 발송 세대의 비공개 수신자·본문 snapshot
+├── notification_generation INTEGER NOT NULL DEFAULT 0
 ├── requested_at TIMESTAMPTZ DEFAULT now()
 ├── resolved_at  TIMESTAMPTZ
 └── updated_at   TIMESTAMPTZ DEFAULT now()
@@ -472,6 +481,7 @@ refund_requests
 > - token owner가 최종 실패를 받으면 같은 token·시도 번호·key로 현재 cancellation ID와 실패 증거를 기록하고 token만 먼저 해제한다. 별도 짧은 transaction이 현재 cancellation의 `FAILED`·payment `PAID`·token NULL을 다시 확인한 뒤에만 order `paid`·purchase `active`·request `action_required`를 함께 확정한다. `action_required` 재시작은 이 상태와 `now < paid_at + 168 hours`, `first_viewed_at IS NULL`, purchase `active`를 다시 확인해 request `processing`·purchase `refund_pending`·order `cancel_pending`, 시도 번호 증가, 새 key·발급 시각, `cancellation_id=NULL`을 한 transaction에서 CAS한다. exact body는 유지한다. 외부 POST는 별도 발송 token CAS 선점 뒤에만 가능하고 응답 반영은 같은 token·시도 번호·key를 요구한다. 이전 시도 응답은 새 시도를 덮지 못한다.
 > - reject는 취소 시도 전 `pending`, 또는 이전 취소의 최종 실패·order `paid`·purchase `active`와 첫 발급/168시간 경과에 따른 자격 상실이 모두 확인된 `action_required`에서만 허용한다. 자격이 남으면 같은 요청을 retry하고 `processing`은 거부하지 않는다. 자격을 잃은 retry는 요청 `rejected`·사유·메일 `pending`을 함께 commit한 뒤 409를 반환하며 취소 호출은 하지 않는다. CAS loser는 상대 시도를 덮지 않고 재조회한다.
 > - 실결제 자격 정책은 M7 법무 gate에서 확정한다. 승인·거부 확정은 결과 메일을 `pending`으로 함께 예약하며 발송 실패는 환불 transaction을 되돌리지 않고 scheduler가 재시도한다.
+> - 결과 메일의 claim token·시각은 함께 존재하거나 NULL이다. 발송 시도·세대는 0 이상이며 같은 세대는 Resend의 24시간 멱등 보장 안에서만 자동 재시도한다. 발송 성공·운영 확인 전환 때 payload를 폐기한다. 결제 발송 token과 달리 메일 claim은 5분 lease 뒤 같은 세대·키로 복구하며 명시적인 수동 재발송만 새 세대를 만든다.
 
 ### donations
 ```sql
@@ -633,7 +643,7 @@ notification_logs
 
 ## 6. 인덱스 정리 (현행 + 후속 계획)
 
-> 1-2절과 M3 그룹 C 결제 테이블의 인덱스는 현재 model·migration과 대조한다. `refund_requests`, `donations`, comments, notifications 등 아직 없는 테이블의 인덱스는 각 `[계획]` 절에 종속된 초안이다.
+> 1-2절과 M3 그룹 C·G 결제·환불 테이블의 인덱스는 현재 model·migration과 대조한다. `donations`, comments, notifications 등 아직 없는 테이블의 인덱스는 각 `[계획]` 절에 종속된 초안이다.
 
 ```sql
 -- 자주 쓰이는 조회 기준 인덱스
@@ -659,12 +669,15 @@ CREATE INDEX idx_purchases_episode_id   ON purchases(episode_id);
 CREATE UNIQUE INDEX uq_purchases_entitlement
   ON purchases(user_id, episode_id, environment)
   WHERE status IN ('active', 'refund_pending', 'review_required');
-CREATE UNIQUE INDEX uq_refund_requests_open
+CREATE UNIQUE INDEX uq_refund_requests_open_purchase
   ON refund_requests(purchase_id)
   WHERE status IN ('pending', 'processing', 'action_required');
-CREATE INDEX idx_refund_requests_notification_pending
-  ON refund_requests(next_notification_at)
+CREATE INDEX ix_refund_requests_notification_due
+  ON refund_requests(next_notification_at, id)
   WHERE notification_status = 'pending';
+CREATE INDEX ix_refund_requests_purchase_requested
+  ON refund_requests(purchase_id, requested_at, id);
+CREATE INDEX ix_refund_requests_requested ON refund_requests(requested_at, id);
 CREATE INDEX idx_comments_target        ON comments(target_type, target_id);
 CREATE INDEX idx_comments_parent_id     ON comments(parent_id);
 CREATE INDEX idx_likes_target           ON likes(target_type, target_id);

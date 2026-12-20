@@ -448,3 +448,23 @@ async def test_reconciliation_worker_provider_guard_and_kill_switch(monkeypatch)
     await jobs._run_payment_reconciliation_job()
     process.assert_awaited_once_with(factory, adapter)
     adapter.__aexit__.assert_awaited_once()
+
+
+async def test_refund_notifications_recover_when_new_payments_are_closed(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from src.lib import scheduler as jobs
+
+    factory = object()
+    process = AsyncMock()
+    monkeypatch.setattr(jobs.settings, "payments_accept_new", False)
+    monkeypatch.setattr(jobs, "async_session_maker", factory)
+    monkeypatch.setattr(jobs, "process_refund_notifications", process)
+
+    scheduler = jobs.create_scheduler()
+    job = scheduler.get_job("refund_notifications")
+    assert job is not None
+    assert job.next_run_time is not None
+    assert not scheduler.running
+    await job.func()
+    process.assert_awaited_once_with(factory)

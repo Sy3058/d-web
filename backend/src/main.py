@@ -17,6 +17,8 @@ from src.routers import (
     admin_commission,
     admin_episodes,
     admin_payments,
+    admin_refunds,
+    admin_revenue,
     admin_works,
     auth,
     commission,
@@ -25,6 +27,7 @@ from src.routers import (
     payments,
     progress,
     purchases,
+    refunds,
     tags,
     works,
 )
@@ -83,6 +86,8 @@ app.include_router(admin_auth.router)
 app.include_router(admin_works.router)
 app.include_router(admin_episodes.router)
 app.include_router(admin_payments.router)
+app.include_router(admin_refunds.router)
+app.include_router(admin_revenue.router)
 app.include_router(admin_commission.router)
 app.include_router(commission.router)
 app.include_router(works.router)
@@ -90,6 +95,7 @@ app.include_router(tags.router)
 app.include_router(episodes.router)
 app.include_router(payments.router)
 app.include_router(purchases.router)
+app.include_router(refunds.router)
 app.include_router(progress.router)
 app.include_router(progress.work_router)
 
