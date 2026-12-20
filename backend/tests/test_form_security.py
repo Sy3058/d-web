@@ -30,3 +30,15 @@ async def test_profile_urlencoded_form_limits_before_authentication(
 
     assert response.status_code == expected_status, response.text
     assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("suffix", ["", "%0A"])
+async def test_profile_route_rejects_trailing_newline(suffix):
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test.example"
+    ) as client:
+        response = await client.put(f"/auth/me/profile{suffix}", data={"nickname": "new"})
+
+    assert response.status_code == (404 if suffix else 401)
+    if not suffix:
+        assert response.headers["cache-control"] == "no-store"

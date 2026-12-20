@@ -34,13 +34,18 @@ def assets(monkeypatch):
     return upload, delete
 
 
-async def test_combined_save(async_client, existing_user, db_session, assets):
+@pytest.mark.parametrize("charset", [None, "iso-8859-1"])
+async def test_combined_save(async_client, existing_user, db_session, assets, charset):
     authenticate(async_client, existing_user)
-    response = await async_client.put(
+    request = async_client.build_request(
+        "PUT",
         "/auth/me/profile",
         data={"nickname": " 새 프로필 "},
         files={"file": ("x.png", picture(), "image/png")},
     )
+    if charset:
+        request.headers["content-type"] += f"; charset={charset}"
+    response = await async_client.send(request)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.json()["nickname"] == "새 프로필"

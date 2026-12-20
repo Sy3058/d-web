@@ -2,6 +2,14 @@
 
 2026-12-01 반영 상태: Astro 이미지 경로 수정은 PR #163, js-yaml 수정은 PR #171로 현재 develop에 포함됐다. 최신 `ba72d7b`의 [CI·이미지 발행·스테이징 배포](https://github.com/Sy3058/d-web/actions/runs/46172547857)가 성공했다. 아래 각 수정 당시의 미커밋·미배포 기록은 당시 수행 범위다. release 운영 반영은 별도이며 현재 production 자동 배포는 꺼져 있다.
 
+## 2026-12-20 Starlette 업데이트
+
+Starlette를 `1.3.1 -> 1.11.2`로 갱신하고 보안 하한을 명시했다. 다른 패키지 버전은 유지한다.
+Backend Ruff와 전체 테스트 1,314개, Backend Docker 빌드 및 이미지의 실제 버전 확인을 통과했다.
+배포 반영에는 수정된 잠금 파일로 이미지 재빌드·배포가 필요하다.
+
+공식 근거: [폼 파싱 공지](https://github.com/Kludex/starlette/security/advisories/GHSA-g2cf-gvmv-xqv6), [경로 처리 공지](https://github.com/Kludex/starlette/security/advisories/GHSA-r9ph-x68w-rx5r), [1.11.2 릴리스](https://github.com/Kludex/starlette/releases/tag/1.11.2).
+
 ## 2026-12-13 의존성·런타임 업데이트
 
 Node `24.24.0`, nginx `1.30.9-alpine`, uv `0.13.11`과 Python·npm 잠금 의존성의 보안 수정 버전을 반영했다. TipTap은 `3.35.2`, Zod는 `4.6.7`, Vitest는 `4.1.12`, Seroval은 `1.6.11`로 맞췄다.
