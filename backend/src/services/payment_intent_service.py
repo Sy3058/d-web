@@ -15,6 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.config import settings
 from src.lib.content_doc import derive_is_free
+from src.lib.episode_pricing import effective_episode_price, is_payable_amount
 from src.models.payment import (
     PROTECTED_PURCHASE_STATUSES,
     PaymentEnvironment,
@@ -135,8 +136,8 @@ async def _lock_checkout(session: AsyncSession, episode_id: uuid.UUID) -> _Check
         raise IntentError(404, "회차를 찾을 수 없습니다")
     if episode.is_free or derive_is_free(episode.content):
         raise IntentError(409, "구매할 수 없는 회차입니다")
-    amount = episode.price if episode.price is not None else work.episode_base_price
-    if amount <= 0:
+    amount = effective_episode_price(episode.price, work.episode_base_price)
+    if not is_payable_amount(amount):
         raise IntentError(409, "구매할 수 없는 회차입니다")
     return _Checkout(episode.id, episode.title, amount, "", "")
 

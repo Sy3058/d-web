@@ -5,8 +5,9 @@ require_owner는 access 쿠키의 DB user.role + totp_confirmed_at을 본다(B3)
 (test_auth_endpoints.py와 동일 패턴 - MISTAKES: 점 있는 호스트 + domain 명시 필수).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+import pytest
 import pytest_asyncio
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -15,6 +16,7 @@ from src.lib.auth import access_cookie_name, create_access_token
 from src.models.user import RoleEnum, User
 from src.models.work import Tag
 from src.services import auth_service, work_service
+from tests.factories import PAYWALL, doc, make_episode, make_work, para
 
 WORKS_URL = "/admin/works"
 
@@ -369,3 +371,54 @@ async def test_work_price_integer_boundary_create_and_update(owner_client):
     assert omitted.status_code == 200
     assert omitted.json()["episode_base_price"] == maximum
     assert (await owner_client.put(url, json={"episode_base_price": None})).status_code == 422
+
+
+@pytest.mark.parametrize("scheduled", [False, True])
+async def test_zero_base_price_rejected_for_public_or_scheduled_inheriting_paid_episode(
+    owner_client, owner, db_session, scheduled
+):
+    work = await make_work(db_session, owner, episode_base_price=500)
+    paid = doc(PAYWALL, para("유료"))
+    episode = await make_episode(
+        db_session,
+        work,
+        is_published=not scheduled,
+        published_at=datetime.now(UTC) + timedelta(days=1) if scheduled else None,
+        content=paid,
+        is_free=True,
+    )
+    url = f"{WORKS_URL}/{work.id}"
+    failed = await owner_client.put(url, json={"episode_base_price": 0})
+    assert failed.status_code == 409
+    assert "적용 가격" in failed.json()["detail"]
+    assert (await owner_client.get(url)).json()["episode_base_price"] == 500
+
+    await make_episode(db_session, work, is_published=False, content=paid)
+    await make_episode(db_session, work, is_published=True, content=doc(para("무료")))
+    episode_price = await owner_client.put(f"{url}/episodes/{episode.id}", json={"price": 500})
+    assert episode_price.status_code == 200
+    accepted = await owner_client.put(url, json={"episode_base_price": 0})
+    assert accepted.status_code == 200
+    assert accepted.json()["episode_base_price"] == 0
+
+
+@pytest.mark.parametrize("override, base_price", [(0, 500), (None, 0)])
+async def test_work_publish_rechecks_legacy_zero_price_paid_episode(
+    owner_client, owner, db_session, override, base_price
+):
+    work = await make_work(db_session, owner, is_published=False, episode_base_price=base_price)
+    episode = await make_episode(
+        db_session, work, content=doc(PAYWALL, para("유료")), price=override
+    )
+    url = f"{WORKS_URL}/{work.id}"
+    failed = await owner_client.put(url, json={"is_published": True})
+    assert failed.status_code == 409
+    assert (await owner_client.get(url)).json()["is_published"] is False
+
+    unpublished = await owner_client.put(
+        f"{url}/episodes/{episode.id}", json={"is_published": False}
+    )
+    assert unpublished.status_code == 200
+    accepted = await owner_client.put(url, json={"is_published": True})
+    assert accepted.status_code == 200
+    assert accepted.json()["is_published"] is True

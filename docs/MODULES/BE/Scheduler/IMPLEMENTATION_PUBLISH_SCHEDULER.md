@@ -30,8 +30,7 @@ D3까지 쌓인 예약 상태(`published_at`)를 실제로 발화시키는 in-pr
 
 새 의존성: `apscheduler==3.11.3`(설치 직전 WebSearch + 공식 문서 확인).
 
-**잡 1 - 공개 전환 (60초 폴링)**: 원자 UPDATE 1문(멱등), DB `now()` 기준.
-`WHERE is_published=false AND published_at IS NOT NULL AND published_at<=now() AND jsonb_array_length(image_keys)>0`
+**잡 1 - 공개 전환 (60초 폴링)**: DB `now()` 기준으로 공개 시각이 지난 미삭제·비공개 회차 중 정규화된 본문이 비어 있지 않은 회차를 찾는다. 2026-12-23 #177부터 작품 행, 회차 행 순서로 잠근 뒤 현재 본문과 실효 가격을 판정하고 적격 회차만 일괄 UPDATE한다. 무료 전문 또는 양수 가격의 유료 회차만 공개하며, 기존 0원 유료 예약은 수정 없이 남긴다. 발행 후 후보에서 제외되어 멱등이고 `first_published_at`의 최초 기록 규칙은 유지한다. [현재 계약과 회귀 검증](../Episodes/IMPLEMENTATION_ZERO_PRICE_PAYWALL.md).
 
 **잡 2 - 만료 토큰 정리 (24시간 + 기동 직후 1회)**: `refresh_tokens`·`trusted_devices`·`email_verifications`에서 `expires_at<=now()` 행 DELETE.
 

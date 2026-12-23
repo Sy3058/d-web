@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PRICE_MAX, episodePublishSchema, type EpisodePublishInput } from '@/lib/validation';
@@ -7,6 +7,8 @@ import type { EpisodeImageUrl } from '@/types/index';
 interface PublishModalProps {
   /** 발행 대상 작품(시리즈) 이름 - 선택은 에디터 상단에서 하고 여기선 확인만. */
   workName: string;
+  /** 작품 기본가. 작품 정보를 불러오지 못한 상태는 null. */
+  workBasePrice: number | null;
   /** 대표 이미지 후보(업로드된 본문 이미지). */
   images: EpisodeImageUrl[];
   defaultThumbnail: string | null;
@@ -38,6 +40,7 @@ function nowLocalInput(): string {
 /** 발행하기 모달: 대표 이미지(단일)·판매가(유료일 때만)·공개 시점(지금/예약) 확정 후 발행. */
 export function PublishModal({
   workName,
+  workBasePrice,
   images,
   defaultThumbnail,
   defaultPrice,
@@ -50,11 +53,15 @@ export function PublishModal({
   onPublish,
 }: PublishModalProps) {
   const [thumbnail, setThumbnail] = useState<string | null>(defaultThumbnail);
+  const priceId = useId();
+  const priceHelpId = `${priceId}-help`;
+  const priceErrorId = `${priceId}-error`;
   const {
     register,
     handleSubmit,
     control,
     setValue,
+    setError,
     formState: { errors },
   } = useForm<EpisodePublishInput>({
     resolver: zodResolver(episodePublishSchema),
@@ -65,6 +72,16 @@ export function PublishModal({
   // 무료 회차면 가격은 항상 null(입력칸 자체를 안 띄운다).
   // 예약이면 로컬 datetime을 offset 포함 ISO로 변환해 published_at으로 넘긴다(지금이면 null).
   const submit = (values: EpisodePublishInput) => {
+    if (hasPaidContent && (values.price ?? workBasePrice) === 0) {
+      const reason =
+        values.price === null ? '작품 기본가가 0원이에요.' : '유료 구간은 0원으로 발행할 수 없어요.';
+      setError(
+        'price',
+        { message: `${reason} 판매가를 1원 이상으로 입력하세요.` },
+        { shouldFocus: true },
+      );
+      return;
+    }
     const publishedAt =
       values.mode === 'schedule' && values.publishedAt
         ? new Date(values.publishedAt).toISOString()
@@ -130,21 +147,36 @@ export function PublishModal({
           </div>
 
           {hasPaidContent && (
-            <label className="flex flex-col gap-1">
-              <span className="text-sm font-medium">판매가 (원)</span>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={priceId} className="text-sm font-medium">
+                판매가 (원)
+              </label>
               <input
+                id={priceId}
                 type="number"
-                min={0}
+                min={1}
                 max={PRICE_MAX}
-                step={10}
+                step={1}
                 placeholder="비우면 작품 기본가"
+                aria-invalid={!!errors.price}
+                aria-describedby={errors.price ? `${priceErrorId} ${priceHelpId}` : priceHelpId}
                 {...register('price', {
                   setValueAs: (v) => (v === '' || v == null ? null : Number(v)),
                 })}
                 className="rounded border border-gray-300 px-3 py-2"
               />
-              {errors.price && <span className="text-sm text-red-600">{errors.price.message}</span>}
-            </label>
+              {errors.price && (
+                <p id={priceErrorId} role="alert" className="text-sm text-red-600">
+                  {errors.price.message}
+                </p>
+              )}
+              <p id={priceHelpId} className="text-xs text-gray-500">
+                {workBasePrice === null
+                  ? '작품 기본가를 확인할 수 없어요. 비워 두면 서버에서 작품 기본가를 확인해요.'
+                  : `비워 두면 작품 기본가 ${workBasePrice.toLocaleString('ko-KR')}원이 적용돼요.`}
+                {' 전체를 무료로 공개하려면 유료 시작선을 본문 끝으로 옮기거나 유료 구간의 내용을 제거하세요.'}
+              </p>
+            </div>
           )}
 
           {isLive && (

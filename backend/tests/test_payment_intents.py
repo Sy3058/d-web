@@ -418,15 +418,20 @@ async def test_unique_loser_revalidates_winner(
     assert len(adapter.registered) == 1
 
 
-@pytest.mark.parametrize("invalid", ["zero", "free", "no_paywall", "private", "purchased"])
+@pytest.mark.parametrize(
+    "invalid", ["zero", "zero_base", "free", "no_paywall", "private", "purchased"]
+)
 async def test_unpurchasable_content_never_calls_provider(
     db_session, session_factory, checkout, invalid
 ):
-    user_id, _, episode_id = checkout
+    user_id, work_id, episode_id = checkout
     adapter = FakePortOne(db_session, session_factory)
     episode = await db_session.get(Episode, episode_id)
     if invalid == "zero":
         episode.price = 0
+    elif invalid == "zero_base":
+        work = await db_session.get(Work, work_id)
+        work.episode_base_price = 0
     elif invalid == "free":
         episode.is_free = True
     elif invalid == "no_paywall":

@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import func, update
+from sqlalchemy import func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import Select
@@ -16,6 +16,8 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.config import settings
+from src.lib.content_doc import derive_is_free
+from src.lib.episode_pricing import is_payable_amount
 from src.lib.exceptions import WorkConflictError
 from src.models.payment import PROTECTED_PURCHASE_STATUSES, PaymentOrder, Purchase
 from src.models.work import Episode, Tag, Work
@@ -171,11 +173,29 @@ async def update_work(work: Work, data: WorkUpdate, session: AsyncSession) -> Wo
     (eager_defaults)으로 즉시 채워지고, tags는 로드/대입된 상태 그대로다.
     """
     work = await lock_catalog_work(session, work.id)
+    changes = data.model_dump(exclude_unset=True, exclude={"tag_names"})
+    base_price = changes.get("episode_base_price", work.episode_base_price)
+    publishing = changes.get("is_published") is True
+    lowering_to_unpayable = base_price != work.episode_base_price and not is_payable_amount(
+        base_price
+    )
+    if publishing or lowering_to_unpayable:
+        # 회차의 발행 결정도 같은 작품 행을 먼저 잠근다.
+        invalid_price = select(Episode.content).where(
+            Episode.work_id == work.id,
+            Episode.deleted_at.is_(None),
+            or_(Episode.is_published.is_(True), Episode.published_at.is_not(None)),
+            func.coalesce(Episode.price, base_price) <= 0,
+        )
+        if not publishing:
+            invalid_price = invalid_price.where(Episode.price.is_(None))
+        if any(not derive_is_free(content) for content in await session.exec(invalid_price)):
+            raise WorkConflictError("공개 또는 예약된 유료 회차의 적용 가격은 0원보다 커야 합니다")
+
     new_tags = None
     if data.tag_names is not None:
         new_tags = await _get_or_create_tags(data.tag_names, session)
 
-    changes = data.model_dump(exclude_unset=True, exclude={"tag_names"})
     for field, value in changes.items():
         setattr(work, field, value)
     if new_tags is not None:

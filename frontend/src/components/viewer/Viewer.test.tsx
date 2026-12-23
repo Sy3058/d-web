@@ -166,6 +166,50 @@ it('캐시된 무료 가격이어도 현재 본문이 preview면 최신 가격�
   expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/works/work-a/episodes'), expect.objectContaining({ cache: 'no-store' }));
 });
 
+it.each([false, true])('비로그인 0원 유료 회차의 무료 미리보기 유무(%s)와 관계없이 잠금을 유지한다', async (hasPreview) => {
+  isLoggedIn.mockReturnValue(false);
+  getEpisodeContent.mockResolvedValue({
+    episode_id: 'episode-a',
+    content: { type: 'doc', content: hasPreview ? [{ type: 'paragraph', content: [{ type: 'text', text: '무료 미리보기' }] }] : [] },
+    has_paid_part: true,
+  });
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([
+    { id: 'episode-a', title: '0원 유료 회차', is_free: false, price: 0 },
+  ])));
+  vi.stubGlobal('fetch', fetchMock);
+  await act(async () => root.render(<Viewer episodeId="episode-a" checkout={{
+    workId: 'work-a', title: '0원 유료 회차', amount: null, returnPath: '/works/work-a/12345678',
+  }} />));
+  expect(container.textContent).toContain('여기부터는 유료 구간');
+  expect(container.textContent).toContain('판매 준비 중인 회차예요');
+  expect(container.textContent?.includes('무료 미리보기')).toBe(hasPreview);
+  expect(container.textContent).not.toContain('유료 회차 구매하기');
+  expect(container.textContent).not.toContain('새로고침');
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('비로그인 0원 회차에서 유료 구간을 없앤 전문은 글과 이미지를 표시하고 가격을 조회하지 않는다', async () => {
+  isLoggedIn.mockReturnValue(false);
+  getEpisodeContent.mockResolvedValue({
+    ...episodeContent('episode-a'),
+    content: { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '전체 무료 본문' }] },
+      { type: 'image', attrs: { src: 'https://example.test/free.webp' } },
+    ] },
+  });
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  await act(async () => root.render(<Viewer episodeId="episode-a" checkout={{
+    workId: 'work-a', title: '무료 회차', amount: null, returnPath: '/works/work-a/12345678',
+  }} />));
+  expect(container.textContent).toContain('전체 무료 본문');
+  expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.test/free.webp');
+  expect(container.textContent).not.toContain('여기부터는 유료 구간');
+  expect(container.textContent).not.toContain('판매 준비 중');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 describe('Viewer floating controls', () => {
   it('사용자 하향·상향 누적 스크롤에 따라 상하단 컨트롤을 함께 전환한다', async () => {
     await act(async () => root.render(<Viewer episodeId="episode-a" navigation={navigation} />));
