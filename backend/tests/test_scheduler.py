@@ -26,6 +26,7 @@ from src.models.user import (
 )
 from src.models.work import Episode, Work
 from src.services import signup_service
+from tests.factories import PAYWALL, doc, img, make_episode, make_work, para
 
 
 def _past(minutes: int = 5) -> datetime:
@@ -165,6 +166,57 @@ async def test_second_run_idempotent(db_session: AsyncSession, work: Work):
     await _make_episode(db_session, work, 1, published_at=_past())
     assert await publish_due_episodes(db_session) == 1
     assert await publish_due_episodes(db_session) == 0
+
+
+async def test_due_publish_skips_legacy_zero_price_paywalls_only(db_session, work, user):
+    zero_base = await make_work(db_session, user, episode_base_price=0)
+    at = _past()
+    key = "works/w/episodes/e/paid.webp"
+    paid = doc(para("무료"), PAYWALL, para("유료"), img(key))
+    blocked = [
+        await make_episode(
+            db_session,
+            parent,
+            content=paid,
+            image_keys=[key],
+            price=price,
+            is_free=True,
+            is_published=False,
+            published_at=at,
+        )
+        for parent, price in [(work, 0), (zero_base, None)]
+    ]
+    payable = await make_episode(
+        db_session,
+        zero_base,
+        content=paid,
+        image_keys=[key],
+        price=500,
+        is_published=False,
+        published_at=at,
+    )
+    free = await make_episode(
+        db_session,
+        zero_base,
+        content=doc(para("무료"), img(key), PAYWALL, para(" ")),
+        image_keys=[key],
+        is_free=False,
+        is_published=False,
+        published_at=at,
+    )
+
+    assert await publish_due_episodes(db_session) == 2
+    assert await publish_due_episodes(db_session) == 0
+    for episode in blocked:
+        await db_session.refresh(episode)
+        assert episode.is_published is False
+        assert episode.published_at == at
+        assert episode.first_published_at is None
+        assert episode.content == paid
+    for episode in (payable, free):
+        await db_session.refresh(episode)
+        assert episode.is_published is True
+        assert episode.first_published_at > at
 
 
 async def test_deleted_episode_not_republished(db_session: AsyncSession, work: Work):

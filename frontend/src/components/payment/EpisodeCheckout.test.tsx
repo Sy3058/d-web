@@ -235,6 +235,16 @@ it('가격 조회 장애는 명시적 재시도에서만 복구한다', async ()
   expect(getEpisodeCheckoutInfo).toHaveBeenCalledTimes(2); expect(container.textContent).toContain('유료 회차 구매하기');
   expect(document.querySelector('[role=dialog]')).toBeNull();
 });
+it('현재 0원 유료 회차는 판매 준비 중으로 안내하고 결제나 새로고침을 유도하지 않는다', async () => {
+  vi.mocked(getEpisodeCheckoutInfo).mockResolvedValue({ status: 'sale-unavailable' });
+  await renderMissingPrice();
+  expect(container.textContent).toContain('판매 준비 중인 회차예요');
+  expect(container.querySelector('button, a')).toBeNull();
+  expect(getEpisodeCheckoutInfo).toHaveBeenCalledTimes(1);
+  expect(getMe).not.toHaveBeenCalled();
+  expect(createEpisodeIntent).not.toHaveBeenCalled();
+  expect(requestPayment).not.toHaveBeenCalled();
+});
 it('가격 복구 중 unmount한 뒤 늦은 응답은 UI를 만들지 않는다', async () => {
   let finish!: (value: { title: string; amount: number }) => void;
   vi.mocked(getEpisodeCheckoutInfo).mockReturnValue(new Promise((resolve) => { finish = resolve; }));

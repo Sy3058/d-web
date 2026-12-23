@@ -30,6 +30,7 @@ from src.lib.content_doc import (
     has_meaningful_content,
     validate_content,
 )
+from src.lib.episode_pricing import effective_episode_price, is_payable_amount
 from src.lib.exceptions import EpisodeConflictError, EpisodeValidationError, WorkConflictError
 from src.models.work import Episode, Work
 from src.schemas.work import EpisodeCreate, EpisodeUpdate
@@ -44,6 +45,8 @@ _PUBLISHED_CONTENT_GUARD = (
 _DRAFT_KEYS_REMOVED = "image_keys 축소가 임시저장본(draft)이 참조하는 키를 제거합니다"
 _PUBLIC_ID_EXHAUSTED = "회차 식별자 발급에 반복 실패했습니다 - 다시 시도해 주세요"
 _REORDER_SET_MISMATCH = "목록이 바뀌었습니다(회차 추가·삭제) - 새로고침 후 다시 정렬해 주세요"
+_PAID_EPISODE_PRICE_REQUIRED = "공개 또는 예약할 유료 회차의 적용 가격은 0원보다 커야 합니다"
+_PUBLICATION_FIELDS = {"content", "price", "is_published", "published_at"}
 
 _PUBLIC_ID_MIN = 10_000_000
 _PUBLIC_ID_MAX = 99_999_999
@@ -284,8 +287,7 @@ async def update_episode(episode: Episode, data: EpisodeUpdate, session: AsyncSe
     편집본 분리(#86): draft(봉투 {title, subtitle, content})는 발행본과 별개로
     저장·버리기(null)만 되고 content·is_published·is_free를 건드리지 않는다.
     **공개 회차의 content는 is_published를 동반한 요청만 덮을 수 있다** - 위반은
-    409. 로드 시점엔 비공개였다가 스케줄러가 공개 전환한 race는 조건부 UPDATE의
-    is_published=false 가드가 원자적으로 닫는다(#86 사고의 race 재발 경로).
+    409. 작품과 회차를 잠근 뒤 현재 발행 상태·본문·적용 가격을 다시 확인한다.
     content 쓰기는 draft를 항상 NULL로 비운다(발행 = 편집본 소진).
     """
     changes = data.model_dump(exclude_unset=True)
@@ -297,7 +299,8 @@ async def update_episode(episode: Episode, data: EpisodeUpdate, session: AsyncSe
         _validate_reorder(episode.image_keys, new_keys)
     final_keys = episode.image_keys if new_keys is None else new_keys
 
-    final_content = changes.get("content", episode.content)
+    original_content = episode.content
+    final_content = changes.get("content", original_content)
     if "content" in changes or new_keys is not None:
         validate_content(final_content, set(final_keys))
     if "content" in changes:
@@ -336,31 +339,6 @@ async def update_episode(episode: Episode, data: EpisodeUpdate, session: AsyncSe
     ):
         changes["thumbnail"] = None
 
-    final_published = changes.get("is_published", episode.is_published)
-    if final_published and not has_meaningful_content(final_content):
-        raise EpisodeValidationError("공개 회차에는 본문 내용(글 또는 이미지)이 필요합니다")
-    if "is_published" in changes:
-        if changes["is_published"]:
-            planned = changes.get("published_at", episode.published_at)
-            if planned is None or planned > datetime.now(UTC):
-                planned = datetime.now(UTC)
-                changes["published_at"] = planned
-            # E3: 최초 공개 시각은 한 번만 스탬프(재공개해도 안 갱신) - 독자 표시용.
-            # func.coalesce 대신 Python 값인 이유: 이 아래 두 커밋 경로 중 ORM setattr
-            # 경로(:setattr(episode, field, value))는 SQL 표현식을 대입하면 SQLAlchemy가
-            # 그대로 바인드 파라미터로 취급해 깨진다 - Core update().values()에서만
-            # SQL 표현식이 안전하다. published_at과 동일하게 이미 로드된 episode
-            # 인스턴스 값으로 판단(기존 코드와 같은 위험 감수 수준 - 아래 참고).
-            if episode.first_published_at is None:
-                changes["first_published_at"] = planned
-        else:
-            # 페이로드에 published_at이 동봉돼도 무시하고 항상 예약 해제. 동봉 값은
-            # 대부분 관리자 폼의 stale 에코인데, 과거 시각이 남으면 E1 폴링이 내린
-            # 회차를 다음 틱(60초)에 재공개한다(E1 계획 리뷰 Critical). 잡은 DB
-            # 상태만으로 "예약"과 "수동 하차"를 구분할 수 없어 방어는 쓰기 경로
-            # 몫이다. "내리면서 재예약"은 별도 요청으로.
-            changes["published_at"] = None
-
     # 썸네일 공개 축소본(M2 D2). 원본 다운로드·변환은 DB write 전에 끝내되, 고정 공개
     # 키 upload는 stale 조건부 UPDATE가 행을 잡은 뒤에만 실행한다. 409 요청이 공개 객체를
     # 먼저 덮는 경로를 막고, upload 실패 시 아직 commit 전이라 DB를 rollback할 수 있다.
@@ -376,14 +354,37 @@ async def update_episode(episode: Episode, data: EpisodeUpdate, session: AsyncSe
         thumb_webp = await convert_to_webp(page_bytes, target_width=THUMB_WIDTH)
 
     try:
-        await work_service.lock_catalog_work(session, episode.work_id)
-        deleted_at = (
-            await session.exec(select(Episode.deleted_at).where(Episode.id == episode.id))
-        ).one()
-        if deleted_at is not None:
-            raise EpisodeConflictError(_STALE_EPISODE)
+        work = await work_service.lock_catalog_work(session, episode.work_id)
     except WorkConflictError as exc:
         raise EpisodeConflictError(str(exc)) from exc
+    await session.refresh(episode, with_for_update=True)
+    if episode.deleted_at is not None:
+        raise EpisodeConflictError(_STALE_EPISODE)
+
+    if "content" in changes and episode.is_published and "is_published" not in changes:
+        raise EpisodeConflictError(_PUBLISHED_CONTENT_GUARD)
+    final_content = changes.get("content", episode.content)
+    final_published = changes.get("is_published", episode.is_published)
+    final_published_at = changes.get("published_at", episode.published_at)
+    if final_published and not has_meaningful_content(final_content):
+        raise EpisodeValidationError("공개 회차에는 본문 내용(글 또는 이미지)이 필요합니다")
+    if changes.get("is_published") is True:
+        now = datetime.now(UTC)
+        if final_published_at is None or final_published_at > now:
+            final_published_at = changes["published_at"] = now
+        if episode.first_published_at is None:
+            changes["first_published_at"] = final_published_at
+    elif changes.get("is_published") is False:
+        # 내린 회차에 이전 예약 시각이 남으면 다음 틱에 다시 공개된다.
+        final_published_at = changes["published_at"] = None
+
+    if changes.keys() & _PUBLICATION_FIELDS and (final_published or final_published_at is not None):
+        amount = effective_episode_price(
+            changes.get("price", episode.price), work.episode_base_price
+        )
+        if not is_payable_amount(amount) and not derive_is_free(final_content):
+            raise EpisodeValidationError(_PAID_EPISODE_PRICE_REQUIRED)
+
     expire_orders = changes.get("is_published") is False or changes.get("is_free") is True
 
     invariant_write = new_keys is not None or "content" in changes or "thumbnail" in changes
@@ -397,7 +398,7 @@ async def update_episode(episode: Episode, data: EpisodeUpdate, session: AsyncSe
         if invariant_write:
             # content·thumbnail은 서로의 유효성 근거다. 둘 중 하나가 로드 뒤 바뀌었다면
             # stale 스냅샷으로 검증한 요청을 409로 거부해 불변식의 역순 경합을 닫는다.
-            conditions.append(Episode.content == episode.content)
+            conditions.append(Episode.content == original_content)
             conditions.append(
                 Episode.thumbnail.is_(None)
                 if old_thumbnail is None

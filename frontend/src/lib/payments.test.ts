@@ -35,7 +35,6 @@ it.each([
   [{ id: 'other', title: '다른 회차', is_free: false, price: 500 }],
   [{ id: 'episode', title: '무료 회차', is_free: true, price: 500 }],
   [{ id: 'episode', title: '유료 회차', is_free: false, price: null }],
-  [{ id: 'episode', title: '유료 회차', is_free: false, price: 0 }],
   [{ id: 'episode', title: '유료 회차', is_free: false, price: 2_147_483_648 }],
   [{ id: 'episode', title: '유료 회차', is_free: false, price: 1.5 }],
   [{ id: 'episode', title: ' ', is_free: false, price: 500 }],
@@ -43,6 +42,12 @@ it.each([
 ].map((body) => [body]))('판매 불가능한 공개 metadata는 구매 정보로 쓰지 않는다: %j', async (body) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));
   await expect(getEpisodeCheckoutInfo('work', 'episode')).resolves.toBeNull();
+});
+it('현재 0원 유료 회차는 구매 정보 부재와 구분하고 무료로 해석하지 않는다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify([
+    { id: 'episode', title: '판매 설정 필요', is_free: false, price: 0 },
+  ]))));
+  await expect(getEpisodeCheckoutInfo('work', 'episode')).resolves.toEqual({ status: 'sale-unavailable' });
 });
 it('404는 판매 정보 없음으로 처리하고 장애 원문은 반환하지 않는다', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('private', { status: 404 })).mockResolvedValueOnce(new Response('private', { status: 503 })));

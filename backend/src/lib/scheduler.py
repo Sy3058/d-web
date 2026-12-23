@@ -19,10 +19,13 @@ from apscheduler.events import EVENT_JOB_ERROR, JobExecutionEvent
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import delete, or_, update
 from sqlalchemy.sql import func
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.config import settings
+from src.lib.content_doc import derive_is_free
 from src.lib.db import async_session_maker
+from src.lib.episode_pricing import effective_episode_price, is_payable_amount
 from src.models.user import (
     EmailVerification,
     PasswordReset,
@@ -30,7 +33,7 @@ from src.models.user import (
     SignupEmailVerification,
     TrustedDevice,
 )
-from src.models.work import Episode
+from src.models.work import Episode, Work
 from src.services.payment_reconciliation_service import reconcile_payments
 from src.services.payment_webhook_service import process_webhook_receipts
 from src.services.portone_rest import PortOneRestAdapter
@@ -50,7 +53,7 @@ _CLEANUP_MODELS = (RefreshToken, TrustedDevice, EmailVerification, PasswordReset
 async def publish_due_episodes(session: AsyncSession) -> int:
     """예약 시각이 지난 에피소드를 공개 전환. 반환 = 전환된 행 수.
 
-    원자 UPDATE 1문이라 멱등: 한 번 true가 된 행은 WHERE에서 영구히 빠지고,
+    작품과 회차를 잠가 적용 가격을 결정한 후 한 번에 갱신한다. true가 된 행은 WHERE에서 빠지고,
     재시작·중복 발화·밀린 틱 몰아치기 전부 무해하다. 시각 비교는 DB now() 기준
     (앱 시계 불사용). published_at은 공개 후 "공개 시각" 데이터로 역할이 바뀌므로
     지우지 않는다(스케줄러 자신의 다음 폴링 조건 - WHERE is_published=false에서
@@ -59,24 +62,47 @@ async def publish_due_episodes(session: AsyncSession) -> int:
     최초 스탬프한다. 예약 목표 시각을 복사하면 빈 본문 등으로 공개가 늦어진 회차의
     날짜가 실제 최초 노출보다 과거로 표시된다.
     """
+    due = (
+        Episode.is_published.is_(False),
+        Episode.published_at.is_not(None),
+        Episode.published_at <= func.now(),
+        # 쓰기 경로는 유의미 내용 없는 문서를 빈 배열로 정규화한다.
+        func.jsonb_array_length(Episode.content["content"]) > 0,
+        Episode.deleted_at.is_(None),
+    )
+    # 편집·결제 경로와 잠금 순서를 맞춘다. 작품을 잠근 뒤 별도 SELECT로 회차를
+    # 다시 읽어 잠금을 기다리는 동안 커밋된 가격·예약 변경도 반영한다.
+    work_ids = (
+        await session.exec(
+            select(Work.id)
+            .where(Work.id.in_(select(Episode.work_id).where(*due)))
+            .order_by(Work.id)
+            .with_for_update()
+        )
+    ).all()
+    if not work_ids:
+        await session.commit()
+        return 0
+
+    episodes = await session.exec(
+        select(Episode.id, Episode.content, Episode.price, Work.episode_base_price)
+        .join(Work, Work.id == Episode.work_id)
+        .where(Episode.work_id.in_(work_ids), *due)
+        .with_for_update(of=Episode)
+    )
+    eligible_ids = [
+        episode_id
+        for episode_id, content, override, base_price in episodes
+        if is_payable_amount(effective_episode_price(override, base_price))
+        or derive_is_free(content)
+    ]
+    if not eligible_ids:
+        await session.commit()
+        return 0
+
     result = await session.exec(
         update(Episode)
-        .where(
-            Episode.is_published.is_(False),
-            Episode.published_at.is_not(None),
-            Episode.published_at <= func.now(),
-            # D3 리뷰 인계 + F3 재설계: 빈 본문 draft에 걸린 예약이 빈 회차를 공개하는 것
-            # 차단("메타 먼저" 워크플로 - 이후 본문이 저장되면 다음 틱에 공개됨).
-            # 쓰기 경로가 유의미 내용 없는 문서를 EMPTY_DOC(content=[])으로 접어주기
-            # 때문에(lib/content_doc) 배열 길이 > 0 이 곧 "유의미 내용 있음"이다.
-            func.jsonb_array_length(Episode.content["content"]) > 0,
-            # soft delete(#85)는 published_at도 NULL로 밀기 때문에 위 조건만으로도
-            # 삭제된 회차는 이미 안 걸린다. 그래도 명시하는 이유: 이 잡이 비공개→공개를
-            # 자동으로 뒤집는 유일한 경로이고 그 전환은 되돌릴 수 없다. 나중에 누가
-            # "삭제해도 예약은 남겨두자"로 soft_delete_episode를 바꾸면 이 가드가 없는
-            # 순간 삭제한 회차가 다음 틱에 독자에게 공개된다.
-            Episode.deleted_at.is_(None),
-        )
+        .where(Episode.id.in_(eligible_ids))
         .values(
             is_published=True,
             first_published_at=func.coalesce(Episode.first_published_at, func.now()),

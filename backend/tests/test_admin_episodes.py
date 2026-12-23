@@ -20,10 +20,10 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.lib.auth import access_cookie_name, create_access_token
-from src.lib.exceptions import EpisodeConflictError
+from src.lib.exceptions import EpisodeConflictError, EpisodeValidationError
 from src.models.user import RoleEnum, User
-from src.models.work import Episode
-from src.schemas.work import EpisodeCreate, EpisodeUpdate, WorkCreate
+from src.models.work import Episode, Work
+from src.schemas.work import EpisodeCreate, EpisodeUpdate, WorkCreate, WorkUpdate
 from src.services import (
     auth_service,
     episode_service,
@@ -31,6 +31,7 @@ from src.services import (
     r2_service,
     work_service,
 )
+from tests.factories import make_episode, make_work
 
 WORKS_URL = "/admin/works"
 
@@ -925,6 +926,118 @@ async def test_update_naive_published_at_422(owner_client: AsyncClient):
     assert resp.status_code == 422
 
 
+@pytest.mark.parametrize("base_price, override", [(0, None), (500, 0)])
+@pytest.mark.parametrize("schedule", [False, True])
+async def test_zero_price_paid_draft_requires_price_to_publish_or_schedule(
+    owner_client: AsyncClient, base_price: int, override: int | None, schedule: bool
+):
+    work = await owner_client.post(
+        WORKS_URL, json={"title": "작품", "episode_base_price": base_price}
+    )
+    work_id = work.json()["id"]
+    episode_id = (await _create_episode(owner_client, work_id, price=override))["id"]
+    content = _doc(_para("무료"), _PAYWALL, _para("유료"))
+    saved = await _put(owner_client, work_id, episode_id, content=content)
+    assert saved.status_code == 200
+    assert saved.json()["is_free"] is False
+
+    publication = (
+        {"published_at": (datetime.now(UTC) + timedelta(days=1)).isoformat()}
+        if schedule
+        else {"is_published": True}
+    )
+    failed = await _put(owner_client, work_id, episode_id, **publication)
+    assert failed.status_code == 422
+    assert "적용 가격" in failed.json()["detail"]
+    state = (await owner_client.get(_episodes_url(work_id))).json()[0]
+    assert state["content"] == content
+    assert state["is_free"] is False
+    assert state["is_published"] is False
+    assert state["published_at"] is None
+
+    repaired = await _put(owner_client, work_id, episode_id, price=500, **publication)
+    assert repaired.status_code == 200
+    assert repaired.json()["is_published"] is not schedule
+    assert repaired.json()["published_at"] is not None
+
+
+async def test_paid_content_cannot_be_added_to_existing_zero_price_reservation(owner_client):
+    work_id = await _create_work_id(owner_client)
+    at = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    episode = await _create_episode(owner_client, work_id, published_at=at, price=0)
+
+    response = await _put(
+        owner_client, work_id, episode["id"], content=_doc(_PAYWALL, _para("유료"))
+    )
+
+    assert response.status_code == 422
+    assert "적용 가격" in response.json()["detail"]
+
+
+async def test_live_paid_episode_can_set_zero_price_when_paywall_is_removed(
+    owner_client: AsyncClient, uploaded_keys: list[str]
+):
+    work_id, episode_id, keys = await _episode_with_pages(owner_client, count=1)
+    assert (
+        await owner_client.put(f"{WORKS_URL}/{work_id}", json={"episode_base_price": 0})
+    ).status_code == 200
+    free_nodes = [_para("글"), _img(keys[0])]
+    paid = await _put(
+        owner_client,
+        work_id,
+        episode_id,
+        content=_doc(_PAYWALL, *free_nodes),
+        is_published=True,
+        price=500,
+    )
+    assert paid.status_code == 200
+    for price in (0, None):
+        failed = await _put(owner_client, work_id, episode_id, price=price)
+        assert failed.status_code == 422
+
+    free = await _put(
+        owner_client, work_id, episode_id, content=_doc(*free_nodes), is_published=True, price=0
+    )
+    assert free.status_code == 200
+    assert free.json()["is_free"] is True
+    assert free.json()["content"] == _doc(*free_nodes)
+
+
+@pytest.mark.parametrize("change", ["content", "price", "schedule", "base_price"])
+async def test_episode_update_validates_latest_publication_state(
+    owner: User, db_session: AsyncSession, session_factory, change: str
+):
+    work = await make_work(db_session, owner, episode_base_price=500)
+    paid = _doc(_PAYWALL, _para("유료"))
+    stale = await make_episode(
+        db_session,
+        work,
+        content=_doc(_para("무료")) if change == "content" else paid,
+        is_published=change == "content",
+    )
+
+    async with session_factory() as other:
+        if change == "base_price":
+            current_work = await other.get(Work, work.id)
+            await work_service.update_work(current_work, WorkUpdate(episode_base_price=0), other)
+        else:
+            current = await other.get(Episode, stale.id)
+            concurrent_update = {
+                "content": EpisodeUpdate(content=paid, is_published=True),
+                "price": EpisodeUpdate(price=0),
+                "schedule": EpisodeUpdate(published_at=datetime.now(UTC) + timedelta(days=1)),
+            }[change]
+            await episode_service.update_episode(current, concurrent_update, other)
+
+    stale_update = (
+        EpisodeUpdate(price=0)
+        if change in {"content", "schedule"}
+        else EpisodeUpdate(is_published=True)
+    )
+    with pytest.raises(EpisodeValidationError, match="적용 가격"):
+        await episode_service.update_episode(stale, stale_update, db_session)
+
+
 # ---------------------------------------------------------------------------
 # 편집본(draft) 분리 (#86) - 공개 회차의 임시저장이 라이브를 못 덮는다
 # ---------------------------------------------------------------------------
@@ -932,6 +1045,31 @@ async def test_update_naive_published_at_422(owner_client: AsyncClient):
 
 def _draft(*nodes: dict, title: str = "고친 제목") -> dict:
     return {"title": title, "subtitle": None, "content": _doc(*nodes)}
+
+
+async def test_legacy_zero_price_paid_episode_can_save_discard_draft_and_unpublish(
+    owner_client: AsyncClient, owner: User, db_session: AsyncSession
+):
+    work = await make_work(db_session, owner, episode_base_price=0)
+    paid = _doc(_PAYWALL, _para("발행본"))
+    episode = await make_episode(db_session, work, content=paid, is_free=True)
+    work_id, episode_id = str(work.id), str(episode.id)
+
+    saved = await _put(owner_client, work_id, episode_id, draft=_draft(_para("편집 중")))
+    assert saved.status_code == 200
+    assert saved.json()["content"] == paid
+    assert saved.json()["is_published"] is True
+    assert saved.json()["draft"]["title"] == "고친 제목"
+
+    discarded = await _put(owner_client, work_id, episode_id, draft=None)
+    assert discarded.status_code == 200
+    assert discarded.json()["draft"] is None
+
+    unpublished = await _put(owner_client, work_id, episode_id, is_published=False)
+    assert unpublished.status_code == 200
+    assert unpublished.json()["is_published"] is False
+    assert unpublished.json()["published_at"] is None
+    assert unpublished.json()["content"] == paid
 
 
 async def _published_episode(

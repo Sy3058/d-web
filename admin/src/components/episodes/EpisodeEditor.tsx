@@ -95,7 +95,8 @@ export function EpisodeEditor({ initialWorkId, episode }: EpisodeEditorProps) {
   // 작품 경로로 진입했거나(initialWorkId) 편집 모드거나 draft가 생기면 작품은 고정 표시.
   // 드롭다운 선택은 글로벌 진입(작품 미지정)일 때만 노출한다.
   const workLocked = episode !== undefined || episodeId !== null || initialWorkId !== undefined;
-  const workName = works.data?.find((work) => work.id === workId)?.title ?? '';
+  const work = works.data?.find((work) => work.id === workId);
+  const workName = work?.title ?? '';
   const canPersist = !!workId && !!editor;
   // 공개 중인 회차 = 임시저장/발행의 의미가 달라지는 모드(#86). 로드 시점 스냅샷이라
   // 편집 중 스케줄러가 공개 전환하면 어긋날 수 있는데, 그 창은 서버 409가 잡는다.
@@ -475,6 +476,7 @@ export function EpisodeEditor({ initialWorkId, episode }: EpisodeEditorProps) {
       {publishOpen && (
         <PublishModal
           workName={workName}
+          workBasePrice={work?.episode_base_price ?? null}
           images={thumbnailImages}
           defaultThumbnail={defaultThumbnail}
           defaultPrice={episode?.price ?? null}

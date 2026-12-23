@@ -33,8 +33,8 @@ def presign_spy(monkeypatch):
     return spy
 
 
-async def paid_episode(session, user, **overrides):
-    work = await make_work(session, user)
+async def paid_episode(session, user, *, base_price=500, **overrides):
+    work = await make_work(session, user, episode_base_price=base_price)
     return await make_episode(
         session,
         work,
@@ -143,6 +143,34 @@ async def test_active_purchase_gets_full_and_records_only_first_issue(
     assert repeat.json()["access_scope"] == "full"
     assert (await purchase_state(db_session, purchase.id)).first_viewed_at == first_viewed_at
     assert repeat.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("override, base_price", [(0, 500), (None, 0)])
+async def test_legacy_zero_price_paywall_still_requires_purchase_for_full_access(
+    async_client, db_session, user, presign_spy, override, base_price
+):
+    episode = await paid_episode(
+        db_session, user, base_price=base_price, price=override, is_free=True
+    )
+
+    for signed_in in (False, True):
+        if signed_in:
+            login(async_client, user)
+        response = await async_client.get(content_url(episode))
+        assert response.status_code == 200
+        assert response.json()["access_scope"] == "preview"
+        assert response.json()["has_paid_part"] is True
+        assert "유료" not in response.text
+        assert PAID_KEY not in response.text
+        presign_spy.assert_awaited_once_with([FREE_KEY])
+        presign_spy.reset_mock()
+
+    await make_purchase(db_session, user, episode)
+    purchased = await async_client.get(content_url(episode))
+    assert purchased.status_code == 200
+    assert purchased.json()["access_scope"] == "full"
+    assert "유료" in purchased.text
+    presign_spy.assert_awaited_once_with([FREE_KEY, PAID_KEY])
 
 
 @pytest.mark.parametrize(

@@ -14,17 +14,18 @@ export default function EpisodeCheckout(props: Props) {
 }
 function CheckoutPriceRecovery({ workId, episodeId, returnPath }: Props) {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<{ status: 'loading' | 'unavailable' | 'error' } | { status: 'ready'; item: EpisodeCheckoutInfo }>({ status: 'loading' });
+  const [state, setState] = useState<{ status: 'loading' | 'unavailable' | 'sale-unavailable' | 'error' } | { status: 'ready'; item: EpisodeCheckoutInfo }>({ status: 'loading' });
   useEffect(() => {
     if (!workId) return;
     let active = true;
     getEpisodeCheckoutInfo(workId, episodeId).then(
-      (item) => { if (active) setState(item ? { status: 'ready', item } : { status: 'unavailable' }); },
+      (item) => { if (active) setState(item ? 'status' in item ? item : { status: 'ready', item } : { status: 'unavailable' }); },
       () => { if (active) setState({ status: 'error' }); },
     );
     return () => { active = false; };
   }, [workId, episodeId, attempt]);
   if (state.status === 'ready') return <Checkout episodeId={episodeId} title={state.item.title} amount={state.item.amount} returnPath={returnPath} />;
+  if (state.status === 'sale-unavailable') return <p className="mt-4" role="status">판매 준비 중인 회차예요. 유료 구간은 판매 설정이 완료된 뒤 이용할 수 있어요.</p>;
   if (!workId || state.status === 'unavailable') return <p className="mt-4" role="status">현재 구매 정보를 확인할 수 없어요. <a data-astro-reload href={returnPath} className={ghostControl}>회차를 새로고침해 주세요.</a></p>;
   if (state.status === 'error') return <div className="mt-4 space-y-2"><p role="status">가격을 불러올 수 없어요. 다시 시도해 주세요.</p><button type="button" onClick={() => { setState({ status: 'loading' }); setAttempt((value) => value + 1); }} className={ghostControl}>가격 다시 확인</button></div>;
   return <div className="mt-4 space-y-2"><button type="button" disabled className="min-h-11 rounded bg-ink px-5 py-3 text-paper opacity-50">유료 회차 구매하기</button><p role="status">가격을 확인하고 있어요.</p></div>;

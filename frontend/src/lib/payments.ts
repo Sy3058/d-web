@@ -4,7 +4,7 @@ export function isCheckoutAmount(amount: unknown): amount is number {
   return typeof amount === 'number' && Number.isSafeInteger(amount) && amount > 0 && amount <= 2_147_483_647;
 }
 export interface EpisodeCheckoutInfo { title: string; amount: number }
-export async function getEpisodeCheckoutInfo(workId: string, episodeId: string): Promise<EpisodeCheckoutInfo | null> {
+export async function getEpisodeCheckoutInfo(workId: string, episodeId: string): Promise<EpisodeCheckoutInfo | { status: 'sale-unavailable' } | null> {
   let episodes: unknown;
   try {
     episodes = await api.get<unknown>(`/works/${encodeURIComponent(workId)}/episodes`, { cache: 'no-store' });
@@ -14,6 +14,7 @@ export async function getEpisodeCheckoutInfo(workId: string, episodeId: string):
   }
   if (!Array.isArray(episodes)) return null;
   const episode = episodes.find((value) => value && typeof value === 'object' && value.id === episodeId);
+  if (episode?.is_free === false && episode.price === 0) return { status: 'sale-unavailable' };
   if (!episode || episode.is_free !== false || !isCheckoutAmount(episode.price)
     || typeof episode.title !== 'string' || !episode.title.trim()) return null;
   return { title: episode.title, amount: episode.price };
