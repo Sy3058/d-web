@@ -480,6 +480,7 @@ export function EpisodeEditor({ initialWorkId, episode }: EpisodeEditorProps) {
           images={thumbnailImages}
           defaultThumbnail={defaultThumbnail}
           defaultPrice={episode?.price ?? null}
+          defaultPublishedAt={episode?.published_at ?? null}
           hasPaidContent={hasPaidContent}
           canPublish={hasAnyContent}
           isLive={isLive}

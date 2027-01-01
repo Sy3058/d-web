@@ -1,8 +1,10 @@
 import { useId, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PRICE_MAX, episodePublishSchema, type EpisodePublishInput } from '@/lib/validation';
 import type { EpisodeImageUrl } from '@/types/index';
+
+const resolvePublish = zodResolver(episodePublishSchema);
 
 interface PublishModalProps {
   /** 발행 대상 작품(시리즈) 이름 - 선택은 에디터 상단에서 하고 여기선 확인만. */
@@ -13,6 +15,7 @@ interface PublishModalProps {
   images: EpisodeImageUrl[];
   defaultThumbnail: string | null;
   defaultPrice: number | null;
+  defaultPublishedAt: string | null;
   /** 유료 경계 뒤에 내용이 있는가 - 있을 때만 판매가 입력을 노출한다. */
   hasPaidContent: boolean;
   /** 본문에 유의미 내용(글/이미지)이 있는가 - 없으면 발행 불가(서버도 거부). */
@@ -30,9 +33,8 @@ interface PublishModalProps {
   }) => void;
 }
 
-/** 현재 시각을 datetime-local 입력용 로컬 문자열(YYYY-MM-DDThh:mm)로 변환. min/기본값에 쓴다. */
-function nowLocalInput(): string {
-  const d = new Date();
+/** datetime-local 입력용 로컬 문자열(YYYY-MM-DDThh:mm)로 변환. */
+function localInput(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
@@ -44,6 +46,7 @@ export function PublishModal({
   images,
   defaultThumbnail,
   defaultPrice,
+  defaultPublishedAt,
   hasPaidContent,
   canPublish,
   isLive,
@@ -53,9 +56,14 @@ export function PublishModal({
   onPublish,
 }: PublishModalProps) {
   const [thumbnail, setThumbnail] = useState<string | null>(defaultThumbnail);
+  const [scheduledAt] = useState(() => (isLive ? null : defaultPublishedAt));
   const priceId = useId();
   const priceHelpId = `${priceId}-help`;
   const priceErrorId = `${priceId}-error`;
+  const publishedAtId = useId();
+  const publishedAtHelpId = `${publishedAtId}-help`;
+  const publishedAtErrorId = `${publishedAtId}-error`;
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const {
     register,
     handleSubmit,
@@ -64,13 +72,22 @@ export function PublishModal({
     setError,
     formState: { errors },
   } = useForm<EpisodePublishInput>({
-    resolver: zodResolver(episodePublishSchema),
-    defaultValues: { mode: 'now', price: defaultPrice, publishedAt: null },
+    // 모달이 열린 동안 공개 상태가 바뀌어도 판매가 편집은 유지한다.
+    resolver: (values, context, options) =>
+      resolvePublish(
+        isLive ? { ...values, mode: 'now', publishedAt: null } : values,
+        context,
+        options,
+      ),
+    defaultValues: {
+      mode: scheduledAt ? 'schedule' : 'now',
+      price: defaultPrice,
+      publishedAt: scheduledAt,
+    },
   });
   const mode = useWatch({ control, name: 'mode' });
 
   // 무료 회차면 가격은 항상 null(입력칸 자체를 안 띄운다).
-  // 예약이면 로컬 datetime을 offset 포함 ISO로 변환해 published_at으로 넘긴다(지금이면 null).
   const submit = (values: EpisodePublishInput) => {
     if (hasPaidContent && (values.price ?? workBasePrice) === 0) {
       const reason =
@@ -84,7 +101,9 @@ export function PublishModal({
     }
     const publishedAt =
       values.mode === 'schedule' && values.publishedAt
-        ? new Date(values.publishedAt).toISOString()
+        ? values.publishedAt === scheduledAt
+          ? scheduledAt
+          : new Date(values.publishedAt).toISOString()
         : null;
     onPublish({ thumbnail, price: hasPaidContent ? values.price : null, publishedAt });
   };
@@ -187,43 +206,70 @@ export function PublishModal({
           )}
 
           {!isLive && (
-          <div className="flex flex-col gap-1">
-            <span className="text-sm font-medium">공개 시점</span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setValue('mode', 'now')}
-                className={segButton(mode === 'now')}
-              >
-                지금 공개
-              </button>
-              <button
-                type="button"
-                onClick={() => setValue('mode', 'schedule')}
-                className={segButton(mode === 'schedule')}
-              >
-                예약 공개
-              </button>
-            </div>
-            {mode === 'schedule' && (
-              <div className="mt-1 flex flex-col gap-1">
-                <input
-                  type="datetime-local"
-                  min={nowLocalInput()}
-                  {...register('publishedAt', {
-                    setValueAs: (v) => (v === '' || v == null ? null : v),
-                  })}
-                  className="rounded border border-gray-300 px-3 py-2"
-                />
-                {errors.publishedAt && (
-                  <span className="text-sm text-red-600">{errors.publishedAt.message}</span>
-                )}
-                <span className="text-xs text-gray-500">
-                  지정한 시각에 자동 공개돼요. 그 전까지는 예약 상태로 비공개예요.
-                </span>
+            <div className="flex flex-col gap-1">
+              <span className="text-sm font-medium">공개 시점</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  aria-pressed={mode === 'now'}
+                  onClick={() => setValue('mode', 'now')}
+                  className={segButton(mode === 'now')}
+                >
+                  지금 공개
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === 'schedule'}
+                  onClick={() => setValue('mode', 'schedule')}
+                  className={segButton(mode === 'schedule')}
+                >
+                  예약 공개
+                </button>
               </div>
-            )}
-          </div>
+              {mode === 'schedule' && (
+                <div className="mt-1 flex flex-col gap-1">
+                  <label htmlFor={publishedAtId} className="text-sm font-medium">
+                    공개 일시
+                  </label>
+                  {/* 저장된 예약은 입력에 분까지만 표시하고 폼에는 원래 시각을 유지한다. */}
+                  <Controller
+                    name="publishedAt"
+                    control={control}
+                    render={({ field }) => (
+                      <input
+                        {...field}
+                        id={publishedAtId}
+                        type="datetime-local"
+                        min={localInput(new Date())}
+                        value={
+                          scheduledAt && field.value === scheduledAt
+                            ? localInput(new Date(scheduledAt))
+                            : (field.value ?? '')
+                        }
+                        onChange={(event) => field.onChange(event.target.value || null)}
+                        aria-invalid={!!errors.publishedAt}
+                        aria-describedby={
+                          errors.publishedAt
+                            ? `${publishedAtErrorId} ${publishedAtHelpId}`
+                            : publishedAtHelpId
+                        }
+                        className="rounded border border-gray-300 px-3 py-2"
+                      />
+                    )}
+                  />
+                  {errors.publishedAt && (
+                    <p id={publishedAtErrorId} role="alert" className="text-sm text-red-600">
+                      {errors.publishedAt.message}
+                    </p>
+                  )}
+                  <p id={publishedAtHelpId} className="text-xs text-gray-500">
+                    입력과 표시는 브라우저의 현지 시간대{timeZone ? `(${timeZone})` : ''}를 기준으로
+                    해요. 예약 시각 이후 서버가 1분 간격으로 확인해 공개해요. 그 전까지는
+                    예약 상태로 비공개예요.
+                  </p>
+                </div>
+              )}
+            </div>
           )}
 
           {!canPublish && (
