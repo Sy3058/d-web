@@ -1,5 +1,6 @@
+import type { PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EpisodeEditor } from './EpisodeEditor';
 import type { Episode, Work } from '@/types/index';
@@ -67,11 +68,10 @@ function renderEditor(props: Parameters<typeof EpisodeEditor>[0] = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <EpisodeEditor {...props} />
-    </QueryClientProvider>,
-  );
+  function Wrapper({ children }: PropsWithChildren) {
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  }
+  return render(<EpisodeEditor {...props} />, { wrapper: Wrapper });
 }
 
 beforeEach(() => {
@@ -353,16 +353,12 @@ describe('EpisodeEditor', () => {
       },
     });
     vi.mocked(api.put).mockResolvedValueOnce(makeEpisode({ id: 'e1' }));
-    const { container } = renderEditor({ episode });
+    renderEditor({ episode });
 
     fireEvent.click(await screen.findByRole('button', { name: '발행하기' }));
     fireEvent.click(await screen.findByRole('button', { name: '예약 공개' }));
 
-    const dtInput = await waitFor(() => {
-      const el = container.querySelector('input[type="datetime-local"]');
-      if (!el) throw new Error('datetime input not shown');
-      return el as HTMLInputElement;
-    });
+    const dtInput = screen.getByLabelText('공개 일시');
     const future = futureLocalInput(60 * 60 * 1000);
     fireEvent.change(dtInput, { target: { value: future } });
 
@@ -382,32 +378,116 @@ describe('EpisodeEditor', () => {
     });
   });
 
-  it('발행하기: 예약인데 과거 시각이면 검증에 막혀 PUT하지 않고 에러를 보여준다', async () => {
+  it('발행하기: 저장된 예약 시각이 지났으면 기존 값을 보여주고 PUT을 막는다', async () => {
+    const past = futureLocalInput(-60 * 60 * 1000);
     const episode = makeEpisode({
       id: 'e1',
       title: '1화',
+      published_at: new Date(past).toISOString(),
       content: {
         type: 'doc',
         content: [{ type: 'paragraph', content: [{ type: 'text', text: '본문' }] }],
       },
     });
-    const { container } = renderEditor({ episode });
+    renderEditor({ episode });
 
     fireEvent.click(await screen.findByRole('button', { name: '발행하기' }));
-    fireEvent.click(await screen.findByRole('button', { name: '예약 공개' }));
-
-    const dtInput = await waitFor(() => {
-      const el = container.querySelector('input[type="datetime-local"]');
-      if (!el) throw new Error('datetime input not shown');
-      return el as HTMLInputElement;
-    });
-    fireEvent.change(dtInput, { target: { value: futureLocalInput(-60 * 60 * 1000) } });
+    expect(screen.getByLabelText('공개 일시')).toHaveValue(past);
 
     fireEvent.click(screen.getByRole('button', { name: '예약하기' }));
 
     expect(await screen.findByText('미래 시각을 선택해 주세요.')).toBeInTheDocument();
     expect(vi.mocked(api.put)).not.toHaveBeenCalled();
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  describe('기존 예약', () => {
+    async function openScheduledEpisode() {
+      const original = futureLocalInput(60 * 60 * 1000);
+      const episode = makeEpisode({
+        published_at: new Date(original).toISOString(),
+        content: {
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: '본문' }] }],
+        },
+      });
+      const { rerender } = renderEditor({ episode });
+      fireEvent.click(await screen.findByRole('button', { name: '발행하기' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByRole('button', { name: '예약 공개', pressed: true })).toBeInTheDocument();
+      expect(dialog.getByLabelText('공개 일시')).toHaveValue(original);
+      return { dialog, episode, original, rerender };
+    }
+
+    it('공개 모드를 왕복해도 수정한 예약 시각을 유지하고 제출할 때만 PUT한다', async () => {
+      const { dialog, episode } = await openScheduledEpisode();
+      const updated = futureLocalInput(2 * 60 * 60 * 1000);
+      fireEvent.change(dialog.getByLabelText('공개 일시'), { target: { value: updated } });
+      fireEvent.click(dialog.getByRole('button', { name: '지금 공개' }));
+      expect(dialog.queryByLabelText('공개 일시')).not.toBeInTheDocument();
+      fireEvent.click(dialog.getByRole('button', { name: '예약 공개' }));
+      expect(dialog.getByLabelText('공개 일시')).toHaveValue(updated);
+      expect(api.post).not.toHaveBeenCalled();
+      expect(api.put).not.toHaveBeenCalled();
+
+      vi.mocked(api.put).mockResolvedValueOnce(episode);
+      fireEvent.click(dialog.getByRole('button', { name: '예약하기' }));
+      await waitFor(() => expect(navigateMock).toHaveBeenCalled());
+      expect(api.put).toHaveBeenCalledTimes(1);
+      expect(api.put).toHaveBeenCalledWith(
+        '/admin/works/w1/episodes/e1',
+        expect.objectContaining({ published_at: new Date(updated).toISOString() }),
+      );
+      expect(vi.mocked(api.put).mock.calls[0][1]).not.toHaveProperty('is_published');
+    });
+
+    it('지금 공개로 바꾸어 제출하면 published_at 없이 is_published를 PUT한다', async () => {
+      const { dialog, episode } = await openScheduledEpisode();
+      fireEvent.click(dialog.getByRole('button', { name: '지금 공개' }));
+      expect(api.put).not.toHaveBeenCalled();
+
+      vi.mocked(api.put).mockResolvedValueOnce({ ...episode, is_published: true });
+      fireEvent.click(dialog.getByRole('button', { name: '발행하기' }));
+      await waitFor(() => expect(navigateMock).toHaveBeenCalled());
+      expect(api.put).toHaveBeenCalledTimes(1);
+      expect(api.put).toHaveBeenCalledWith(
+        '/admin/works/w1/episodes/e1',
+        expect.objectContaining({ is_published: true }),
+      );
+      expect(vi.mocked(api.put).mock.calls[0][1]).not.toHaveProperty('published_at');
+    });
+
+    it('모달을 열어 둔 동안 회차가 공개되면 published_at 없이 수정 반영한다', async () => {
+      const { dialog, episode, rerender } = await openScheduledEpisode();
+      const liveEpisode = { ...episode, is_published: true };
+      rerender(<EpisodeEditor episode={liveEpisode} />);
+      expect(dialog.queryByLabelText('공개 일시')).not.toBeInTheDocument();
+
+      vi.mocked(api.put).mockResolvedValueOnce(liveEpisode);
+      fireEvent.click(dialog.getByRole('button', { name: '수정 반영' }));
+      await waitFor(() => expect(navigateMock).toHaveBeenCalled());
+      expect(api.put).toHaveBeenCalledTimes(1);
+      expect(api.put).toHaveBeenCalledWith(
+        '/admin/works/w1/episodes/e1',
+        expect.objectContaining({ is_published: true }),
+      );
+      expect(vi.mocked(api.put).mock.calls[0][1]).not.toHaveProperty('published_at');
+    });
+
+    it('수정하다 취소하면 요청을 보내지 않고 다시 열었을 때 저장된 예약을 표시한다', async () => {
+      const { dialog, original } = await openScheduledEpisode();
+      fireEvent.change(dialog.getByLabelText('공개 일시'), {
+        target: { value: futureLocalInput(2 * 60 * 60 * 1000) },
+      });
+      fireEvent.click(dialog.getByRole('button', { name: '취소' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(api.post).not.toHaveBeenCalled();
+      expect(api.put).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: '발행하기' }));
+      expect(screen.getByRole('button', { name: '예약 공개', pressed: true })).toBeInTheDocument();
+      expect(screen.getByLabelText('공개 일시')).toHaveValue(original);
+    });
   });
 
   it('제목 없이 임시저장하면 저장을 막고 제목 작성을 안내한다', async () => {

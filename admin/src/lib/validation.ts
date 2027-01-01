@@ -51,7 +51,7 @@ export const episodePublishSchema = z
       .min(0, '0 이상이어야 합니다.')
       .max(PRICE_MAX, '가격은 2,147,483,647원 이하여야 합니다.')
       .nullable(),
-    // datetime-local 값(로컬 naive 문자열). 예약 모드일 때만 의미 - 제출 시 offset 포함 ISO로 변환.
+    // 예약 모드에서 기존 ISO 시각이나 수정한 datetime-local 값을 검증한다.
     publishedAt: z.string().nullable(),
   })
   .superRefine((val, ctx) => {

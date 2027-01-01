@@ -67,6 +67,27 @@ paywall은 **항상 정확히 1개** 존재한다. 로드 시 없으면 `ensureP
 ### 공개 예약 (F4, 2026-07-17)
 발행 모달에 **지금 공개 / 예약 공개** 토글 + `datetime-local`을 추가. 예약이면 로컬 datetime을 `new Date(v).toISOString()`(offset 포함 aware ISO)로 변환해 **`published_at`만 PUT**하고 `is_published`는 **키 자체를 싣지 않는다**(false 에코 시 서버가 published_at을 NULL로 밀어 예약이 풀림 - E1 계약). BE(`episode_service`)는 `is_published`가 페이로드에 없으면 published_at 초기화 블록을 건너뛰어 예약이 그대로 저장되고, E1 스케줄러가 시각 도달 시 공개한다. **예약은 미래 시각만 허용**(과거는 서버가 다음 틱에 즉시 공개해 "지금"과 구분 불가 - 클라 `episodePublishSchema.superRefine`으로 차단). 예약 상태는 `EpisodeList`가 `published_at`으로 "예약" 배지 표시(기존, 무변경). **BE 변경 0.** RHF `watch()`는 React Compiler 경고(stale UI)라 `useWatch`로 구독.
 
+### 예약 정보 초기 표시와 전환·취소 (#178, 2027-01-02)
+
+원인은 저장값 유실이 아니라 발행창 초기화 경로였다. `EpisodeEditor`는 API 목록 응답의 `episode.published_at`을 가지고 있었지만 `PublishModal`에 전달하지 않았고, 모달은 항상 `mode: 'now'`, `publishedAt: null`로 시작했다. 창의 취소는 기존에도 저장 없이 모달을 언마운트했다.
+
+- 에디터가 저장된 예약 시각을 `defaultPublishedAt`으로 전달한다. 비공개이고 값이 있으면 예약 공개를 선택하며, 예약이 없으면 지금 공개와 빈 예약 입력으로 시작한다. 공개 회차는 기존 수정 반영 화면을 유지한다.
+- 입력은 브라우저 현지 날짜·시간으로 표시하며 시간대를 안내한다. UTC 문자열을 잘라 로컬 입력으로 넣지 않는다. 수정하지 않은 값은 원래 예약 순간과 초·소수초 정밀도를 유지한다. 변경 입력은 기존처럼 `new Date(value).toISOString()`으로 변환한다.
+- 창 안에서 지금/예약을 왕복하면 현재 입력을 유지한다. 지금 공개로 제출할 때는 숨겨진 예약값을 보내지 않고 `is_published: true`를 보낸다. 예약 제출에는 `published_at`을 보내고 `is_published` 키는 생략한다.
+- 취소는 POST·PUT 없이 닫는다. 다시 열면 창 안의 미저장 편집을 버리고 저장된 예약값으로 초기화한다. 이는 예약 취소 기능이 아니다.
+- 이미 지난 예약값도 화면에는 표시하되, 예약 제출의 미래 시각 검증은 유지한다. #177의 0원 유료 구간 검증도 유지한다. 서버·API 스키마·DB 변경은 없다.
+- 창이 열린 동안 재조회로 회차가 공개 상태로 바뀌면 현재 `isLive`를 검증·전송에도 반영한다. 남아 있는 예약 입력은 예약 검증에서 제외하고 `publishedAt: null`로 제출해, 에디터가 `is_published: true`만 보내는 수정 반영 경로를 사용한다. 이 전환에서 창을 다시 만들거나 가격·대표 이미지 편집값을 초기화하지 않는다.
+
+**예약 공개 시점의 확인 기준**: 현재 `PUBLISH_POLL_SECONDS = 60`이며 정상적으로 실행 중인 스케줄러는 DB `now()` 기준 목표 시각 도달 후 다음 폴링에서 적격 회차를 공개한다. 60초는 폴링 주기이고 장애·잠금 대기·실행 시간·재시작을 포함한 지연 SLA는 아니다. 정각 즉시 공개나 엄격한 최대 지연 기준을 이번 수정으로 추가하지 않는다. 관리자 목록 쿼리에는 `refetchInterval`이 없으므로 이미 열린 화면의 표시 시각도 서버 전환 시각과 다를 수 있다. #178의 두 관찰만으로 지연 위반 여부를 판정할 수 없다.
+
+독자 작품 상세 SSR은 성공 응답에 `public, max-age=60`을 사용한다(`frontend/src/lib/http.ts`). 따라서 공개 전환 뒤에도 캐시와 새로고침 시점이 목록 관찰에 영향을 줄 수 있으며, 서버 전환과 화면 노출은 별도로 확인한다.
+
+브라우저 확인은 사용자가 수행한다. 미래의 충분히 여유 있는 시각으로 예약하고 API의 `published_at`과 브라우저 시간대를 함께 기록한 뒤, 재진입 초기 표시·전환 왕복·취소 후 재진입을 확인한다. 공개 전환은 예약 목표와 실제 `first_published_at`, 스케줄러 성공·오류 기록, 새로 조회한 API 상태와 화면 갱신 시각을 구분해서 확인한다. 운영 데이터 조회나 배포는 이번 작업에서 실행하지 않았다.
+
+입력 계약은 [React Hook Form `useForm`](https://react-hook-form.com/docs/useform)의 초기값 캐시·필드 유지 규칙과 [MDN `datetime-local`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/datetime-local)의 시간대 없는 로컬 입력 형식을 대조했다.
+
+**회귀 검증 (2027-01-02, 리뷰 보완 포함)**: Admin lint·전체 테스트(23개 파일, 156개 테스트)·타입 검사 포함 build 통과. `PublishModal.test.tsx`·`EpisodeEditor.test.tsx`의 대상 테스트 35개도 통과했다. 기존 예약의 현지 표시·오프셋/초/소수초 보존, 열린 창의 초기값 유지, 발행 방식 왕복, 예약 변경 PUT의 `is_published` 생략, 즉시 공개 PUT의 `published_at` 생략, 취소 후 재열기 요청 없음, 지난 예약 검증과 #177 가격 검증을 확인했다. 리뷰 보완에서는 공개 상태로 갱신된 창의 예약 시각 전후 제출, 판매가 편집값 유지, 실제 수정 반영 PUT과 공개 전환 후 0원 거절을 추가 검증했다. 시간대 변환은 초기 구현의 대상 테스트 31개를 `TZ=Asia/Seoul`, `TZ=America/New_York`에서 각각 확인했다. 실행 환경 Node `24.22.3`에 대해 frontend의 요구 버전 `>=24.24.0` 경고가 있었으나 Admin 게이트는 모두 성공했다. 브라우저 실기능 확인은 미실행이다.
+
 ### 이미지 드래그앤드롭 (2026-07-17)
 에디터 컨테이너 div에 drag/drop 핸들러. **외부 파일 드래그만** 가로챈다(`dataTransfer.types`에 `'Files'` 포함) - 내부 노드 드래그(유료 경계 재배치)는 `'Files'`가 없어 ProseMirror에 위임. 드롭 지점을 `posAtCoords`로 커서 이동(레이아웃/`elementFromPoint` 의존이라 try/catch 방어 - 실패 시 현재 커서), 이후 기존 `onFilesSelected`(검증·업로드·삽입 파이프라인) 재사용. 파일 입력 버튼 경로와 동일한 흐름 - 검증·상한·optimistic blob 그대로. 이미지 업로드는 `works/{id}/episodes/{id}/images` 경로라 **작품 미선택 시 드롭도 막는다**(발행 검증과 별개인 하드 의존 - 업로드가 즉시 일어나고 URL에 work가 필요. 지연 업로드로 우회 가능하나 미채택).
 
