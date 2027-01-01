@@ -155,3 +155,27 @@ ProseMirror는 FE·Admin 공통의 TipTap 간접 의존성이다. 상위 TipTap 
 - 실제 배포 적용에는 이 브랜치의 develop 병합과 배포 작업 브랜치의 최신 코드 반영, release 승격 후 이미지 재빌드가 필요하다. 기존 이미지와 실행 중 프로세스는 자동으로 수정되지 않는다. 커밋·push·배포는 수행하지 않았다.
 
 공식 근거: [Astro 보안 공지](https://github.com/withastro/astro/security/advisories/GHSA-r3h5-4585-7x3w), [Astro 7.4.7 릴리스](https://github.com/withastro/astro/releases/tag/astro%407.4.7), [pnpm 사용 시 Sharp 의존성 안내](https://docs.astro.build/en/guides/images/#default-image-service).
+
+## 2027-01-01 간접 의존성 보안 업데이트
+
+최신 `origin/develop`에서 분기한 `common/fix/security-20270101`에 다음 수정 버전을 반영했다. 직접 앱 의존성과 Backend 잠금은 유지하고 workspace override와 pnpm 잠금 파일을 갱신했다.
+
+| 패키지 | 이전 | 수정 |
+| --- | --- | --- |
+| js-yaml | 4.3.2 | 4.3.3 |
+| minimatch | 11.0.13 | 11.0.33 |
+| @isaacs/nonrecursive-glob-match | 1.1.0 | 1.1.15 |
+| glob | 14.0.6 | 15.0.21 |
+| postcss-selector-parser | 7.1.6 | 7.1.8 |
+| semver | 6.3.1 / 7.8.5 | 6.3.2 / 7.8.6 |
+| parse5 | 8.0.1 | 8.1.1 |
+| css-select | 6.0.0 | 7.0.0 |
+| domutils / dom-serializer | 3.2.2 / 2.0.0 | 4.1.2 / 3.2.0 |
+
+- 메이저 변경은 `@sentry/bundler-plugin-core@5.3.0>glob`과 `svgo@4.1.0>css-select`에 한정했다. Sentry가 사용하는 glob 파일 선택·제외와 SVGO의 CSS 선택자·스타일 인라인·다중 패스 최적화를 실제 설치 패키지로 검증했다. 연관 의존성만 잠금에 함께 갱신됐다.
+- Node **24.24.0**, pnpm **10.24.0**에서 frozen 설치, Frontend lint·Astro check·**415 tests**·build, Admin lint·**146 tests**·build가 통과했다. HTTP SSR 통합 검사 **20 tests**는 localhost 서버 실행 권한을 허용한 상태에서 통과했다. 기존 unused import hint 1건, Sentry 토큰 미설정·transitions sourcemap 및 TypeScript peer 경고는 유지된다.
+- 갱신된 루트 잠금의 공개 외부 패키지 **948개 버전 조합**을 OSV 공식 API에 재조회했다. 이번 수정 대상 공지는 남지 않았다. 남은 두 일치는 수정 버전이 없는 Pillow ImageMath 공지와 Astro 7.4.7에서 이미 수정된 Node adapter 공지다. 현재 앱은 해당 ImageMath 연산을 사용하지 않는다. 이 결과는 전체 시스템의 무취약성 보장이 아니다.
+- 로컬 nvm의 기본 Node도 기존 24.22.3에서 보안 릴리스 **24.24.0**으로 갱신했다. 기존 버전과 실행 중 프로세스는 보존했다. Backend 코드·의존성은 변경하지 않아 Backend 게이트는 실행하지 않았다.
+- 운영 반영에는 FE·Admin 이미지 재빌드·배포가 필요하다. 기존 셸·개발 서버에는 새 Node와 패키지가 자동 적용되지 않는다. 보존용 worktree와 실제 배포 Caddy 버전 확인은 별도이며, 커밋·push·배포·서비스 재시작은 수행하지 않았다.
+
+공식 근거: [js-yaml 공지](https://github.com/advisories/GHSA-2xrw-5p2q-h55j), [minimatch 공지](https://github.com/advisories/GHSA-p9q2-3w37-w9wr), [glob 공지](https://github.com/advisories/GHSA-w4g8-mp59-hhc3)·[15.0.21 릴리스](https://github.com/isaacs/node-glob/releases/tag/v15.0.21), [selector parser 공지](https://github.com/advisories/GHSA-67xj-gfww-g738), [semver 공지](https://github.com/advisories/GHSA-rfgr-cjwv-66j6), [parse5 공지](https://github.com/advisories/GHSA-wp8c-jm64-5g84), [domutils 공지](https://github.com/advisories/GHSA-42h4-gpjh-8xhf)·[SVGO 의존성 변경 PR](https://github.com/svg/svgo/pull/2357), [Pillow 공지](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9), [Node 24.24.0 보안 릴리스](https://nodejs.org/en/blog/release/v24.24.0).
